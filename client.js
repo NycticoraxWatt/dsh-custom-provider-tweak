@@ -8,12 +8,10 @@ window.__ModuleLoader__.load({
     const React = require('react')
     const { createElement: h, useEffect, useState } = React
     const { createRoot } = require('react-dom/client')
-    const {
-      Button,
-      IconPlusOutline16,
-      IconTrashOutline16,
-      Tooltip,
-    } = require('@deepseek-ai/dsh-client-ui-primitives')
+    const primitives = require('@deepseek-ai/dsh-client-ui-primitives')
+    const { Button, Tooltip } = primitives
+    const IconPlus = primitives.IconPlusOutlineRegular ?? primitives.IconPlusOutline16
+    const IconTrash = primitives.IconTrashOutlineRegular ?? primitives.IconTrashOutline16
 
     const LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']
     const NON_OFF_LEVELS = LEVELS.filter(level => level !== 'off')
@@ -287,7 +285,16 @@ window.__ModuleLoader__.load({
     function patchModel(provider, modelId, update) {
       const next = {
         ...provider,
-        models: provider.models.map(model => model.id === modelId ? update(model) : model),
+        models: provider.models.map(model => {
+          if (model.id !== modelId) return model
+          const updated = update(model)
+          return {
+            ...updated,
+            editedInput: model.editedInput === true || updated.inputMode !== model.inputMode,
+            editedReasoning: model.editedReasoning === true || updated.mode !== model.mode
+              || JSON.stringify(updated.efforts) !== JSON.stringify(model.efforts),
+          }
+        }),
       }
       const common = commonLevels(next)
       if (next.defaultEffort && !common.includes(next.defaultEffort)) next.defaultEffort = ''
@@ -335,7 +342,7 @@ window.__ModuleLoader__.load({
           h('span', null, t('otherHeaders')),
           h(Button, {
             variant: 'outline', size: 'sm',
-            icon: h(IconPlusOutline16, { size: 14 }),
+            icon: h(IconPlus, { size: 14 }),
             disabled: !writable || busy,
             onClick: () => updateHeaders([
               ...provider.headers,
@@ -361,7 +368,7 @@ window.__ModuleLoader__.load({
                 variant: 'toolbar', size: 'sm', 'aria-label': t('removeHeader'),
                 disabled: !writable || busy,
                 onClick: () => updateHeaders(provider.headers.filter(item => item.id !== header.id)),
-              }, h(IconTrashOutline16, { size: 16 })))))))
+              }, h(IconTrash, { size: 16 })))))))
     }
 
     function GlobalHeaderEditor({ initial, t, writable, busy, save }) {
@@ -391,7 +398,7 @@ window.__ModuleLoader__.load({
             variant: 'toolbar', size: 'sm', 'aria-label': t('removeHeader'),
             disabled: !writable || busy,
             onClick: () => updateHeaders(draft.headers.filter(item => item.id !== header.id)),
-          }, h(IconTrashOutline16, { size: 16 }))),
+          }, h(IconTrash, { size: 16 }))),
       ))
       return h('section', { className: 'dsh-mrs-band dsh-mrs-global' },
         h('h4', null, t('globalHeaders')),
@@ -405,7 +412,7 @@ window.__ModuleLoader__.load({
         h('div', { className: 'dsh-mrs-subhead' },
           h('span', null, t('otherHeaders')),
           h(Button, {
-            variant: 'outline', size: 'sm', icon: h(IconPlusOutline16, { size: 14 }),
+            variant: 'outline', size: 'sm', icon: h(IconPlus, { size: 14 }),
             disabled: !writable || busy,
             onClick: () => updateHeaders([
               ...draft.headers, { id: crypto.randomUUID(), name: '', value: '' },
@@ -559,7 +566,8 @@ window.__ModuleLoader__.load({
     const CUSTOM_TAGS = new Set(['Custom', '自定义'])
     const CUSTOM_SUMMARIES = new Set(['Customized settings', '自定义设置'])
     const MODELS_TITLES = new Set(['Models', '模型'])
-    const SUBMIT_LABELS = new Set(['Apply', '保存', 'Create provider', '创建提供方'])
+    const CREATE_LABELS = new Set(['Create provider', '创建提供商', '创建提供方'])
+    const SUBMIT_LABELS = new Set(['Apply', '保存', ...CREATE_LABELS])
     const MODEL_ID_LABEL = /^(?:Model ID|模型 ID)\s+(\d+)$/
 
     function exactText(root, expected, selector = 'span,code,strong') {
@@ -577,23 +585,28 @@ window.__ModuleLoader__.load({
 
     function formModels(root, previous) {
       const current = previous ?? []
-      return [...root.querySelectorAll('input[aria-label]')]
+      const rows = [...root.querySelectorAll('input[aria-label]')]
         .map((input) => {
           const match = MODEL_ID_LABEL.exec(input.getAttribute('aria-label') ?? '')
           return match === null ? undefined : { input, index: Number(match[1]) - 1 }
         })
         .filter(Boolean)
         .sort((a, b) => a.index - b.index)
-        .map(({ input, index }) => {
-          const before = current[index] ?? modelState({ id: '' })
-          const id = String(input.value ?? '')
-          const nameInput = field(root, 'input[aria-label]', [`Display name ${index + 1}`, `显示名称 ${index + 1}`])
-          const name = nameInput === undefined ? undefined : String(nameInput.value ?? '') || undefined
-          const raw = { ...before.raw, id }
-          if (name === undefined) delete raw.name
-          else raw.name = name
-          return { ...before, id, name, raw }
-        })
+      const ids = new Set(rows.map(({ input }) => String(input.value ?? '')))
+      return rows.map(({ input, index }) => {
+        const id = String(input.value ?? '')
+        // Deleting/reordering a row must not move another model's edits onto
+        // it. The positional fallback only follows a renamed model.
+        const before = current.find(model => model.id === id)
+          ?? (current[index] && !ids.has(current[index].id) ? current[index] : undefined)
+          ?? modelState({ id: '' })
+        const nameInput = field(root, 'input[aria-label]', [`Display name ${index + 1}`, `显示名称 ${index + 1}`])
+        const name = nameInput === undefined ? undefined : String(nameInput.value ?? '') || undefined
+        const raw = { ...before.raw, id }
+        if (name === undefined) delete raw.name
+        else raw.name = name
+        return { ...before, id, name, raw }
+      })
     }
 
     function syncFormProvider(provider, record) {
@@ -650,17 +663,23 @@ window.__ModuleLoader__.load({
         const state = byId.get(typeof model.id === 'string' ? model.id : '')
         if (state === undefined) return clone(model)
         const next = clone(model)
-        if (state.inputMode === 'inherit') delete next.input
-        else if (state.inputMode === 'text') next.input = ['text']
-        else next.input = ['text', 'image']
-        if (state.mode === 'inherit') delete next.reasoningEfforts
-        else if (state.mode === 'disabled') next.reasoningEfforts = false
-        else {
-          next.reasoningEfforts = Object.fromEntries(
-            LEVELS.filter(level => Object.prototype.hasOwnProperty.call(state.efforts, level))
-              .map(level => [level, level === 'off' && (state.efforts[level] === '' || state.efforts[level] === null)
-                ? null : String(state.efforts[level]).trim()]),
-          )
+        // Native Harness controls now edit these fields too. Only an explicit
+        // edit here may replace the value the native form just saved.
+        if (state.editedInput) {
+          if (state.inputMode === 'inherit') delete next.input
+          else if (state.inputMode === 'text') next.input = ['text']
+          else next.input = ['text', 'image']
+        }
+        if (state.editedReasoning) {
+          if (state.mode === 'inherit') delete next.reasoningEfforts
+          else if (state.mode === 'disabled') next.reasoningEfforts = false
+          else {
+            next.reasoningEfforts = Object.fromEntries(
+              LEVELS.filter(level => Object.prototype.hasOwnProperty.call(state.efforts, level))
+                .map(level => [level, level === 'off' && (state.efforts[level] === '' || state.efforts[level] === null)
+                  ? null : String(state.efforts[level]).trim()]),
+            )
+          }
         }
         return next
       })
@@ -674,8 +693,10 @@ window.__ModuleLoader__.load({
         : { op: 'set', path: [...root, 'headers'], value: headers }]
       const rawModels = Array.isArray(profile.models) ? profile.models : []
       if (rawModels.length > 0) {
+        if (provider.models.some(model => model.editedInput || model.editedReasoning)) {
+          ops.push({ op: 'set', path: [...root, 'models'], value: mergeModelSettings(rawModels, provider.models) })
+        }
         ops.push(
-          { op: 'set', path: [...root, 'models'], value: mergeModelSettings(rawModels, provider.models) },
           provider.defaultEffort
             ? { op: 'set', path: [...root, 'reasoning'], value: provider.defaultEffort }
             : { op: 'unset', path: [...root, 'reasoning'] },
@@ -748,7 +769,7 @@ window.__ModuleLoader__.load({
       })
     }
 
-    function createInlineManager({ api, remote, t }) {
+    function createInlineManager({ api, remote, connection, t }) {
       const mounts = new Map()
       let declared = []
       let namespace
@@ -875,7 +896,7 @@ window.__ModuleLoader__.load({
         }
         const routeInput = document.querySelector('input[placeholder="acme-gateway"]')
         if (routeInput !== null) {
-          const form = actionForm(routeInput, new Set(['Create provider', '创建提供方']))
+          const form = actionForm(routeInput, CREATE_LABELS)
           if (form !== undefined) {
             let point = form.querySelector('[data-dsh-custom-provider-settings]')
             if (point === null) {
@@ -909,23 +930,64 @@ window.__ModuleLoader__.load({
         queueMicrotask(scan)
       }
 
+      const targetLlm = remote?.llm ?? api?.llm
+      const targetSettings = remote?.settings ?? api?.settings
+
+      const listProviders = async () => {
+        if (typeof remote?.llm?.listConfigurableProviders === 'function') {
+          const res = await remote.llm.listConfigurableProviders()
+          return res.ok ? res.value : []
+        }
+        if (typeof api?.llm?.providers === 'function') {
+          const res = await api.llm.providers({})
+          return res.result?.ok ? (res.result.value.providers || []) : []
+        }
+        return []
+      }
+
+      const describeSettings = async () => {
+        if (typeof remote?.settings?.describe === 'function') {
+          const res = await remote.settings.describe()
+          if (res.ok) return { ok: true, value: res.value }
+          return { ok: false, error: res.error }
+        }
+        if (typeof api?.settings?.describe === 'function') {
+          const res = await api.settings.describe({})
+          if (res.result?.ok) return { ok: true, value: res.result.value }
+          return { ok: false, error: res.result?.error ?? { message: 'describe failed' } }
+        }
+        return { ok: false, error: { message: t('noNamespace') } }
+      }
+
+      const mutateSettings = async (ns, ops, expectedRevision) => {
+        if (typeof remote?.settings?.mutate === 'function') {
+          const res = await remote.settings.mutate(ns, ops, expectedRevision)
+          if (res.ok) return { ok: true, value: res.value }
+          return { ok: false, error: res.error }
+        }
+        if (typeof api?.settings?.mutate === 'function') {
+          const res = await api.settings.mutate({ ns, ops, expectedRevision })
+          if (res.result?.ok) return { ok: true, value: res.result.value }
+          return { ok: false, error: res.result?.error ?? { message: 'mutate failed' } }
+        }
+        return { ok: false, error: { message: 'settings mutate unavailable' } }
+      }
+
       const refresh = async () => {
         try {
-          const [providersResponse, settingsResponse] = await Promise.all([
-            api.llm.providers({}),
-            api.settings.describe({}),
+          const [providersList, settingsRes] = await Promise.all([
+            listProviders(),
+            describeSettings(),
           ])
-          if (!settingsResponse.result.ok) return
-          declared = providersResponse.result.ok
-            ? providersResponse.result.value.providers.filter(entry => (
-              entry.settingsNs === 'llm-pi-ai' && entry.declared === true
-            ))
-            : []
-          namespace = settingsResponse.result.value.namespaces.find(entry => entry.ns === 'llm-pi-ai')
-          globalNamespace = settingsResponse.result.value.namespaces.find(entry => (
+          if (!settingsRes.ok || !settingsRes.value) return
+          declared = (Array.isArray(providersList) ? providersList : []).filter(entry => (
+            entry.settingsNs === 'llm-pi-ai' && entry.declared === true
+          ))
+          namespace = settingsRes.value.namespaces.find(entry => entry.ns === 'llm-pi-ai')
+          globalNamespace = settingsRes.value.namespaces.find(entry => (
             entry.ns === 'dsh-custom-provider-settings'
           ))
-          writable = settingsResponse.result.value.writable
+          writable = settingsRes.value.writable
           scheduleScan()
         } catch {
           // The official Models page owns load failures; this plugin stays out of its error surface.
@@ -937,27 +999,28 @@ window.__ModuleLoader__.load({
         scheduleScan()
         try {
           for (let attempt = 0; attempt < 3; attempt += 1) {
-            const described = await api.settings.describe({})
-            if (!described.result.ok) throw new Error(described.result.error.message)
-            const view = described.result.value.namespaces.find(entry => (
+            const described = await describeSettings()
+            if (!described.ok) throw new Error(described.error?.message || 'describe failed')
+            const view = described.value.namespaces.find(entry => (
               entry.ns === 'dsh-custom-provider-settings'
             ))
             if (view === undefined) throw new Error(t('noNamespace'))
             const headers = buildGlobalHeaders(draft)
-            const response = await api.settings.mutate({
-              ns: 'dsh-custom-provider-settings',
-              ops: Object.keys(headers).length === 0
+            const response = await mutateSettings(
+              'dsh-custom-provider-settings',
+              Object.keys(headers).length === 0
                 ? [{ op: 'unset', path: ['globalHeaders'] }]
                 : [{ op: 'set', path: ['globalHeaders'], value: headers }],
-              expectedRevision: view.revision,
-            })
-            if (response.result.ok) {
+              view.revision,
+            )
+            if (response.ok) {
               showToast(t('saved'))
               await refresh()
               return
             }
-            if (response.result.error.code !== 'settings-conflict' || attempt === 2) {
-              throw new Error(response.result.error.message)
+            const errCode = response.error?.code
+            if ((errCode !== 'settings-conflict' && errCode !== 'settings/conflict') || attempt === 2) {
+              throw new Error(response.error?.message || 'save failed')
             }
           }
         } catch (error) {
@@ -971,9 +1034,9 @@ window.__ModuleLoader__.load({
       const persist = async (provider) => {
         for (let attempt = 0; attempt < 3; attempt += 1) {
           try {
-            const described = await api.settings.describe({})
-            if (!described.result.ok) throw new Error(described.result.error.message)
-            const view = described.result.value.namespaces.find(entry => entry.ns === 'llm-pi-ai')
+            const described = await describeSettings()
+            if (!described.ok) throw new Error(described.error?.message || 'describe failed')
+            const view = described.value.namespaces.find(entry => entry.ns === 'llm-pi-ai')
             if (view === undefined) throw new Error(t('noNamespace'))
             const userProfile = objectOf(objectOf(objectOf(view.user).providers)[provider.id])
             const effectiveProfile = objectOf(objectOf(objectOf(view.value).providers)[provider.id])
@@ -983,18 +1046,19 @@ window.__ModuleLoader__.load({
               models: Array.isArray(userProfile.models) ? userProfile.models : effectiveProfile.models,
             }
             if (!Array.isArray(profile.models)) throw new Error(`${provider.id}: ${t('noModels')}`)
-            const response = await api.settings.mutate({
-              ns: 'llm-pi-ai',
-              ops: extensionOps(provider, profile),
-              expectedRevision: view.revision,
-            })
-            if (response.result.ok) {
+            const response = await mutateSettings(
+              'llm-pi-ai',
+              extensionOps(provider, profile),
+              view.revision,
+            )
+            if (response.ok) {
               showToast(`${t('saved')}: ${provider.name || provider.id}`)
               void refresh()
               return
             }
-            if (response.result.error.code !== 'settings-conflict' || attempt === 2) {
-              throw new Error(response.result.error.message)
+            const errCode = response.error?.code
+            if ((errCode !== 'settings-conflict' && errCode !== 'settings/conflict') || attempt === 2) {
+              throw new Error(response.error?.message || 'save failed')
             }
           } catch (error) {
             if (attempt === 2) showToast(`${t('loadFailed')}: ${messageOf(error)}`, true)
@@ -1027,9 +1091,24 @@ window.__ModuleLoader__.load({
         })
       }
 
-      const originalDiscoverModels = api.llm.discoverModels
-      const discoverModels = async function discoverModelsWithDraftHeaders(payload) {
-        if (payload?.settingsNs !== 'llm-pi-ai') return originalDiscoverModels.call(api.llm, payload)
+      const originalDiscoverModels = targetLlm?.discoverModels
+      const discoveryDescriptor = targetLlm === undefined ? undefined
+        : Object.getOwnPropertyDescriptor(targetLlm, 'discoverModels')
+      const discoverModels = async function discoverModelsWithDraftHeaders(original, receiver, args) {
+        let settingsNs
+        let payload
+        const isNewSignature = typeof args[0] === 'string'
+        if (isNewSignature) {
+          settingsNs = args[0]
+          payload = args[1] || {}
+        } else {
+          settingsNs = args[0]?.settingsNs
+          payload = args[0] || {}
+        }
+
+        if (settingsNs !== 'llm-pi-ai' || typeof original !== 'function') {
+          return original?.apply(receiver, args)
+        }
         let record
         if (typeof payload.provider === 'string') {
           record = [...mounts.values()].find(candidate => (
@@ -1038,33 +1117,52 @@ window.__ModuleLoader__.load({
         } else {
           record = [...mounts.values()].find(candidate => candidate.kind === 'new' && candidate.form.isConnected)
         }
-        if (record === undefined) return originalDiscoverModels.call(api.llm, payload)
+        if (record === undefined) return original.apply(receiver, args)
         record.draft = syncFormProvider(record.draft, record)
         const headers = buildHeaders(record.draft)
-        if (Object.keys(headers).length === 0) return originalDiscoverModels.call(api.llm, payload)
         try {
-          const response = await fetch(DISCOVERY_PATH, {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({
-              provider: record.draft.id,
-              baseURL: payload.baseURL ?? formValue(record.form, 'input', ['Base URL', 'API 地址']),
-              api: payload.api ?? record.draft.api,
-              ...payload.apiKey === undefined ? {} : { apiKey: payload.apiKey },
-              headers,
-            }),
-          })
-          const body = await response.json()
-          if (!response.ok) throw new Error(typeof body.error === 'string' ? body.error : 'model discovery failed')
-          return { result: { ok: true, value: { models: Array.isArray(body.models) ? body.models : [] } } }
-        } catch (error) {
-          return {
-            result: {
-              ok: false,
-              error: { code: 'model-discovery-failed', message: messageOf(error) },
-            },
+          const request = {
+            provider: record.draft.id,
+            baseURL: payload.baseURL ?? formValue(record.form, 'input', ['Base URL', 'API 地址']),
+            api: payload.api ?? record.draft.api,
+            ...payload.apiKey === undefined ? {} : { apiKey: payload.apiKey },
+            headers,
           }
+          let models
+          if (typeof connection?.rpc?.call === 'function') {
+            const response = await connection.rpc.call('/api', 'customProviderSettings/discoverModels',
+              { args: { request } }, isNewSignature ? args[2] : undefined)
+            if (!response.ok) throw new Error(response.error?.message || 'model discovery failed')
+            models = Array.isArray(response.value) ? response.value : []
+          } else {
+            const response = await fetch(DISCOVERY_PATH, {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify(request),
+              ...isNewSignature && args[2] !== undefined ? { signal: args[2] } : {},
+            })
+            const body = await response.json()
+            if (!response.ok) throw new Error(typeof body.error === 'string' ? body.error : 'model discovery failed')
+            models = Array.isArray(body.models) ? body.models : []
+          }
+          return isNewSignature
+            ? { ok: true, value: models }
+            : { result: { ok: true, value: { models } } }
+        } catch (error) {
+          const message = messageOf(error)
+          return isNewSignature
+            ? { ok: false, error: { code: 'model-discovery-failed', message } }
+            : { result: { ok: false, error: { code: 'model-discovery-failed', message } } }
         }
+      }
+
+      // Remote methods are getter-only and bind each reader's Cordis context.
+      // Keep that getter behavior instead of assigning a stale bound function.
+      const getDiscoverModels = function () {
+        const original = discoveryDescriptor?.get
+          ? discoveryDescriptor.get.call(this) : originalDiscoverModels
+        const receiver = this
+        return (...args) => discoverModels(original, receiver, args)
       }
 
       return {
@@ -1072,10 +1170,18 @@ window.__ModuleLoader__.load({
           observer = new MutationObserver(scheduleScan)
           observer.observe(document.body, { childList: true, subtree: true })
           document.addEventListener('click', onSubmit, true)
-          api.llm.discoverModels = discoverModels
-          const disposeSettings = remote.$on('settings/document-updated', (ns) => {
-            if (ns === 'llm-pi-ai' || ns === 'dsh-custom-provider-settings') void refresh()
-          })
+          if (targetLlm && typeof targetLlm.discoverModels === 'function') {
+            Object.defineProperty(targetLlm, 'discoverModels', {
+              configurable: true,
+              enumerable: discoveryDescriptor?.enumerable ?? true,
+              get: getDiscoverModels,
+            })
+          }
+          const disposeSettings = typeof remote?.$on === 'function'
+            ? remote.$on('settings/document-updated', (ns) => {
+              if (ns === 'llm-pi-ai' || ns === 'dsh-custom-provider-settings') void refresh()
+            })
+            : () => {}
           void refresh()
           scheduleScan()
           return () => {
@@ -1083,7 +1189,10 @@ window.__ModuleLoader__.load({
             observer.disconnect()
             document.removeEventListener('click', onSubmit, true)
             disposeSettings()
-            if (api.llm.discoverModels === discoverModels) api.llm.discoverModels = originalDiscoverModels
+            if (targetLlm && Object.getOwnPropertyDescriptor(targetLlm, 'discoverModels')?.get === getDiscoverModels) {
+              if (discoveryDescriptor === undefined) delete targetLlm.discoverModels
+              else Object.defineProperty(targetLlm, 'discoverModels', discoveryDescriptor)
+            }
             for (const record of mounts.values()) record.root.unmount()
             mounts.clear()
             globalRoot?.unmount()
@@ -1143,18 +1252,23 @@ window.__ModuleLoader__.load({
     style.dataset.plugin = 'dsh-custom-provider-settings'
     document.head.appendChild(style)
 
-    const inject = ['locale', 'connection', 'remote']
+    const inject = ['locale', 'connection', 'remote', 'remote.llm', 'remote.settings']
     function apply(ctx) {
       ctx.effect(() => ctx.locale.register('settings.modelRequest', { zh, en }), 'model-request-settings: locale')
-      const connection = ctx.get('connection')
+      const connection = ctx.get?.('connection') ?? ctx.connection
+      const remote = ctx.remote ?? ctx.get?.('remote')
       const t = ctx.locale.bind('settings.modelRequest')
-      const manager = createInlineManager({ api: connection.api, remote: ctx.remote, t })
+      const manager = createInlineManager({ api: connection?.api, remote, connection, t })
       ctx.effect(() => manager.start(), 'model-request-settings: models form integration')
     }
 
     exports.apply = apply
     exports.inject = inject
     exports.__test = {
+      HeaderEditor,
+      GlobalHeaderEditor,
+      createInlineManager,
+      patchModel,
       buildHeaders,
       commonLevels,
       modelState,

@@ -1,18 +1,23 @@
 /** Cordis plugin for model request headers and custom-provider settings. */
 import z from '@deepseek-ai/schemastery'
+import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import { installRequestHeaderBridge, runWithRequestHeaders } from './request-headers.js'
 
 export const name = 'dsh-custom-provider-settings'
-export const inject = ['llm', 'webServer', 'settings']
+export const inject = ['llm', 'settings']
 
 export const SETTINGS_NAMESPACE = 'dsh-custom-provider-settings'
+const HTTP_TOKEN = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/
+const HeaderSchema = z.dict(z.string().pattern(/^[^\r\n]*$/).required(), z.string().pattern(HTTP_TOKEN))
 const SettingsSchema = z.object({
-  globalHeaders: z.dict(z.string()).default({}),
+  globalHeaders: HeaderSchema.default({}),
+})
+export const Config = z.object({
+  globalHeaders: HeaderSchema.default({}).volatile(),
 })
 
 const DISCOVERY_PATH = '/dsh-custom-provider-settings/discover-models'
 const MAX_BODY_BYTES = 128 * 1024
-const HTTP_TOKEN = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/
 
 function requestHeader(req, name) {
   const value = req.headers?.[name]
@@ -114,6 +119,65 @@ function mergeHeaders(...sources) {
   return Object.fromEntries(merged.values())
 }
 
+function discoveryRequest(ctx, input) {
+  const body = objectOf(input)
+  const provider = stringField(body.provider, 'provider')
+  const baseURL = stringField(body.baseURL, 'baseURL', true)
+  const api = stringField(body.api, 'api')
+  const apiKey = body.apiKey === undefined ? undefined : stringField(body.apiKey, 'apiKey', true)
+  const descriptors = ctx.get?.('settings')?.describe?.({ redactSecrets: true }) ?? []
+  const headers = mergeHeaders(
+    requestHeaders(objectOf(descriptors.find(entry => String(entry?.ns) === SETTINGS_NAMESPACE)?.value).globalHeaders),
+    requestHeaders(body.headers),
+  )
+  const providers = objectOf(objectOf(descriptors.find(entry => String(entry?.ns) === 'llm-pi-ai')?.value).providers)
+  const stored = objectOf(providers[provider])
+  // Native discovery rewrites these after reading saved headers. Preserve its
+  // current defaults and credential resolution while replacing all draft fields.
+  const nativeHeaders = new Set(['accept', 'user-agent'])
+  if (api === 'anthropic-messages') nativeHeaders.add('anthropic-version')
+  if (apiKey !== undefined || typeof stored.apiKeyEnv === 'string') {
+    nativeHeaders.add(api === 'anthropic-messages' ? 'x-api-key' : 'authorization')
+  }
+  const removeHeaders = Object.keys(objectOf(stored.headers)).filter(name => !nativeHeaders.has(name.toLowerCase()))
+  return {
+    headers,
+    removeHeaders,
+    request: { provider, baseURL, api, headers, ...apiKey === undefined ? {} : { apiKey } },
+  }
+}
+
+async function discoverWithDraftHeaders(ctx, input, signal) {
+  if (Buffer.byteLength(JSON.stringify(input) ?? '') > MAX_BODY_BYTES) {
+    throw new RequestError('request body is too large', 413)
+  }
+  const { request, headers, removeHeaders } = discoveryRequest(ctx, input)
+  try {
+    return await runWithRequestHeaders(headers,
+      () => ctx.llm.discoverModels('llm-pi-ai', request, signal), removeHeaders)
+  } catch {
+    if (signal?.aborted) throw signal.reason
+    throw new Error('model discovery failed')
+  }
+}
+
+class DraftModelDiscovery extends TypertRemoteService {
+  static inject = ['llm', 'settings']
+
+  constructor(ctx) {
+    super(ctx, 'customProviderSettings')
+    // Apply the public @Remote metadata in plain JavaScript, without a build step.
+    Remote(this.discoverModels, {
+      name: 'discoverModels', private: false, static: false,
+      addInitializer: initialize => initialize.call(this),
+    })
+  }
+
+  async discoverModels(request, signal) {
+    return discoverWithDraftHeaders(this.ctx, request, signal)
+  }
+}
+
 function installDiscoveryRoute(ctx) {
   const handler = async (req, res) => {
     if (!isTrustedDiscoveryRequest(req)) {
@@ -130,36 +194,12 @@ function installDiscoveryRoute(ctx) {
       writeJson(res, 415, { error: 'content type must be application/json' })
       return
     }
-    let request
-    let headers
     try {
-      const body = objectOf(await readJson(req))
-      const provider = stringField(body.provider, 'provider')
-      const baseURL = stringField(body.baseURL, 'baseURL', true)
-      const api = stringField(body.api, 'api')
-      const apiKey = body.apiKey === undefined ? undefined : stringField(body.apiKey, 'apiKey', true)
-      headers = mergeHeaders(
-        requestHeaders(objectOf(objectOf(ctx.get?.('settings')?.describe?.({ redactSecrets: true })
-          ?.find(entry => String(entry?.ns) === SETTINGS_NAMESPACE)?.value).globalHeaders)),
-        requestHeaders(body.headers),
-      )
-      request = {
-        provider,
-        baseURL,
-        api,
-        headers,
-        ...apiKey === undefined ? {} : { apiKey },
-      }
-    } catch (error) {
-      const status = error instanceof RequestError ? error.status : 400
-      writeJson(res, status, { error: error instanceof Error ? error.message : 'invalid request' })
-      return
-    }
-    try {
-      const models = await runWithRequestHeaders(headers, () => ctx.llm.discoverModels('llm-pi-ai', request))
+      const models = await discoverWithDraftHeaders(ctx, await readJson(req))
       writeJson(res, 200, { models })
-    } catch {
-      writeJson(res, 502, { error: 'model discovery failed' })
+    } catch (error) {
+      const status = error instanceof RequestError ? error.status : 502
+      writeJson(res, status, { error: error instanceof RequestError ? error.message : 'model discovery failed' })
     }
   }
   return ctx.webServer.register({ kind: 'exact', path: DISCOVERY_PATH, handler })
@@ -171,21 +211,25 @@ function installDiscoveryRoute(ctx) {
  * @returns nothing; the context owns every installed effect.
  */
 export function apply(ctx) {
-  const registerSettings = settings => {
-    if (settings?.register === undefined) return
+  const settings = ctx.get?.('settings') ?? ctx.settings
+  if (typeof settings?.register === 'function') {
     settings.register(SETTINGS_NAMESPACE, SettingsSchema, {
       base: { globalHeaders: {} },
       validate: value => { requestHeaders(value.globalHeaders) },
     })
-  }
-  if (typeof ctx.inject === 'function') {
-    ctx.inject(['settings'], settingsCtx => registerSettings(settingsCtx.settings))
-  } else {
-    registerSettings(ctx.get?.('settings'))
+  } else if (typeof settings?.configure === 'function') {
+    ctx.effect(() => settings.configure({ auto: false }, ctx.fiber))
   }
   installRequestHeaderBridge(ctx)
-  ctx.effect(() => installDiscoveryRoute(ctx), 'dsh-custom-provider-settings.discovery-route')
+  if (typeof ctx.plugin === 'function') ctx.plugin(DraftModelDiscovery)
+  if (typeof ctx.inject === 'function') {
+    ctx.inject(['webServer'], webCtx => {
+      webCtx.effect(() => installDiscoveryRoute(webCtx), 'dsh-custom-provider-settings.discovery-route')
+    })
+  } else if (ctx.webServer !== undefined) {
+    ctx.effect(() => installDiscoveryRoute(ctx), 'dsh-custom-provider-settings.discovery-route')
+  }
 }
 
 export { DISCOVERY_PATH }
-export const __test = { MAX_BODY_BYTES, installDiscoveryRoute, isTrustedDiscoveryRequest }
+export const __test = { MAX_BODY_BYTES, DraftModelDiscovery, installDiscoveryRoute, isTrustedDiscoveryRequest }

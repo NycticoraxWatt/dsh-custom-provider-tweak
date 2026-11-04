@@ -177,3 +177,59 @@ test('rejects untrusted discovery requests before reading the body', async () =>
     for (const dispose of harness.effects.reverse()) dispose()
   }
 })
+
+test('clearing draft headers removes saved overrides while preserving native credentials and defaults', async () => {
+  const nativeFetch = globalThis.fetch
+  const sent = []
+  globalThis.fetch = async (_url, init) => {
+    sent.push(Object.fromEntries(new Headers(init.headers)))
+    return new Response('[]')
+  }
+  try {
+    for (const api of ['openai-completions', 'anthropic-messages']) {
+      const authHeader = api === 'anthropic-messages' ? 'x-api-key' : 'authorization'
+      for (const credentialsConfigured of [false, true]) {
+        const harness = pluginContext(async () => {
+          await fetch('https://relay.example/v1/models', {
+            headers: {
+              'User-Agent': 'harness-default', accept: 'application/json',
+              'X-Old': 'remove-me', [authHeader]: credentialsConfigured ? 'current-credential' : 'legacy-header',
+              ...(api === 'anthropic-messages' ? { 'anthropic-version': '2023-06-01' } : {}),
+            },
+          })
+          return []
+        })
+        const settings = {
+          describe: () => [{
+            ns: 'llm-pi-ai',
+            value: { providers: { relay: {
+              headers: {
+                'User-Agent': 'old-client', 'X-Old': 'remove-me', [authHeader]: 'legacy-header',
+                ...(api === 'anthropic-messages' ? { 'anthropic-version': 'old-version' } : {}),
+              },
+              ...(credentialsConfigured ? { apiKeyEnv: 'TEST_KEY' } : {}),
+            } } },
+          }],
+        }
+        harness.ctx.get = service => service === 'settings' ? settings : undefined
+        try {
+          apply(harness.ctx)
+          const res = response()
+          await harness.route.handler(request('POST', JSON.stringify({
+            provider: 'relay', baseURL: 'https://relay.example/v1', api, headers: {},
+          })), res)
+          assert.equal(res.status, 200)
+          assert.equal(sent.at(-1)['x-old'], undefined)
+          assert.equal(sent.at(-1)['user-agent'], 'harness-default')
+          assert.equal(sent.at(-1).accept, 'application/json')
+          assert.equal(sent.at(-1)[authHeader], credentialsConfigured ? 'current-credential' : undefined)
+          if (api === 'anthropic-messages') assert.equal(sent.at(-1)['anthropic-version'], '2023-06-01')
+        } finally {
+          for (const dispose of harness.effects.reverse()) dispose()
+        }
+      }
+    }
+  } finally {
+    globalThis.fetch = nativeFetch
+  }
+})

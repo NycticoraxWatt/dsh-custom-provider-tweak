@@ -3,6 +3,7 @@ import test from 'node:test'
 import {
   configuredHeaders,
   installRequestHeaderBridge,
+  runWithRequestHeaders,
   withHeaderOverrides,
 } from '../request-headers.js'
 
@@ -233,6 +234,135 @@ test('does not restore another discoverModels wrapper during disposal', async ()
     for (const dispose of effects.reverse()) dispose()
     assert.equal(llm.discoverModels, laterWrapper)
   } finally {
+    globalThis.fetch = nativeFetch
+  }
+})
+
+test('preserves discovery cancellation in plain, configured, and already scoped calls', async () => {
+  for (const configured of [false, true]) {
+    const effects = []
+    const controller = new AbortController()
+    const llm = {
+      async discoverModels(ns, request, signal) {
+        assert.equal(this, llm)
+        assert.equal(ns, 'llm-pi-ai')
+        assert.equal(request.provider, 'relay')
+        assert.equal(signal, controller.signal)
+        signal.throwIfAborted()
+        return []
+      },
+    }
+    const ctx = {
+      llm,
+      get: () => configured ? settingsWithGlobal({ 'User-Agent': 'global/1.0' }) : undefined,
+      on() {},
+      effect(callback) { effects.push(callback()) },
+    }
+    try {
+      installRequestHeaderBridge(ctx)
+      const discover = () => llm.discoverModels('llm-pi-ai', { provider: 'relay' }, controller.signal)
+      await discover()
+      await runWithRequestHeaders({ 'X-Draft': 'yes' }, discover)
+      controller.abort()
+      await assert.rejects(discover, { name: 'AbortError' })
+    } finally {
+      for (const dispose of effects.reverse()) dispose()
+    }
+  }
+})
+
+test('an unconfigured nested provider cannot inherit another provider headers', async () => {
+  const nativeFetch = globalThis.fetch
+  globalThis.fetch = async (_input, init) => new Response(JSON.stringify(Object.fromEntries(new Headers(init?.headers))))
+  const effects = []
+  let stream
+  const ctx = {
+    llm: { discoverModels: async () => [] },
+    get: () => settingsWith({ 'X-Route': 'relay' }),
+    on(_event, listener) { stream = listener },
+    effect(callback) { effects.push(callback()) },
+  }
+  try {
+    installRequestHeaderBridge(ctx)
+    const inner = () => stream({ provider: 'other' }, () => (async function* () {
+      yield await (await fetch('https://example.test/other')).json()
+    })())
+    const outer = stream({ provider: 'relay' }, () => (async function* () {
+      for await (const headers of inner()) yield headers
+    })())
+    assert.deepEqual(await Array.fromAsync(outer), [{}])
+  } finally {
+    for (const dispose of effects.reverse()) dispose()
+    globalThis.fetch = nativeFetch
+  }
+})
+
+test('concurrent model streams remain isolated and clearing global headers restores defaults', async () => {
+  const nativeFetch = globalThis.fetch
+  globalThis.fetch = async (_input, init) => new Response(JSON.stringify(Object.fromEntries(new Headers(init?.headers))))
+  const effects = []
+  let stream
+  let globalHeaders = { 'User-Agent': 'global/1.0', 'X-Global': 'yes' }
+  const settings = {
+    describe: () => [
+      { ns: 'dsh-custom-provider-settings', value: { globalHeaders } },
+      { ns: 'llm-pi-ai', user: { providers: { relay: { headers: { 'User-Agent': 'local/1.0', 'X-Local': 'yes' } } } } },
+    ],
+  }
+  const ctx = {
+    llm: { discoverModels: async () => [] },
+    get: () => settings,
+    on(_event, listener) { stream = listener },
+    effect(callback) { effects.push(callback()) },
+  }
+  const read = provider => Array.fromAsync(stream({ provider }, () => (async function* () {
+    await new Promise(resolve => setImmediate(resolve))
+    yield await (await fetch('https://example.test/chat', { headers: { 'User-Agent': 'harness-default' } })).json()
+  })()))
+  try {
+    installRequestHeaderBridge(ctx)
+    const [local, official] = await Promise.all([read('relay'), read('deepseek-official')])
+    assert.deepEqual(local, [{ 'user-agent': 'local/1.0', 'x-local': 'yes', 'x-global': 'yes' }])
+    assert.deepEqual(official, [{ 'user-agent': 'global/1.0', 'x-global': 'yes' }])
+    globalHeaders = {}
+    assert.deepEqual(await read('deepseek-official'), [{ 'user-agent': 'harness-default' }])
+    assert.deepEqual(await read('relay'), [{ 'user-agent': 'local/1.0', 'x-local': 'yes' }])
+  } finally {
+    for (const dispose of effects.reverse()) dispose()
+    globalThis.fetch = nativeFetch
+  }
+})
+
+test('cancelling stream iteration keeps headers scoped during upstream cleanup', async () => {
+  const nativeFetch = globalThis.fetch
+  let cleanupHeaders
+  globalThis.fetch = async (_input, init) => {
+    cleanupHeaders = Object.fromEntries(new Headers(init?.headers))
+    return new Response('')
+  }
+  const effects = []
+  let stream
+  const ctx = {
+    llm: { discoverModels: async () => [] },
+    get: () => settingsWith({ 'X-Route': 'relay' }),
+    on(_event, listener) { stream = listener },
+    effect(callback) { effects.push(callback()) },
+  }
+  try {
+    installRequestHeaderBridge(ctx)
+    const output = stream({ provider: 'relay' }, () => (async function* () {
+      try { yield 'first'; yield 'second' }
+      finally { await fetch('https://example.test/cleanup') }
+    })())
+    for await (const chunk of output) {
+      assert.equal(chunk, 'first')
+      break
+    }
+    assert.deepEqual(cleanupHeaders, { 'x-route': 'relay' })
+    await fetch('https://example.test/outside')
+    assert.deepEqual(cleanupHeaders, {})
+  } finally {
+    for (const dispose of effects.reverse()) dispose()
     globalThis.fetch = nativeFetch
   }
 })

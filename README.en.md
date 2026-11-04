@@ -2,14 +2,18 @@
 
 [中文](README.md) | English
 
-A WebUI plugin for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) that adds global model request headers and extends user-defined custom providers with per-provider headers, image-input declarations, reasoning-level settings, and native system-role compatibility controls. It loads through the DSH plugin system and does not modify Harness source files.
+A plugin for the web and desktop editions of [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) that adds global model request headers and extends user-defined custom providers with per-provider headers, image-input declarations, reasoning-level settings, and native system-role compatibility controls. It loads through the DSH plugin system and does not modify Harness source files.
+
+The current version is **0.10.0**, updated for the settings API, UI components, and desktop transport in Harness **0.2.2-rc.1**. Install it into the `web` profile for the browser UI or the `desktop` profile for the desktop application.
+
+[v0.10.0 release notes](https://github.com/supersealwqas/dsh-custom-provider-settings/releases/tag/v0.10.0) · [Download the 0.10.0 TGZ package](https://github.com/supersealwqas/dsh-custom-provider-settings/releases/download/v0.10.0/dsh-custom-provider-settings-0.10.0.tgz)
 
 > Global request headers apply to every channel and model, including official DeepSeek, built-in third-party, and custom providers. Per-provider headers, model capabilities, and compatibility controls remain limited to providers carrying the Custom tag.
 
 ## Features
 
 - Configure `User-Agent` and additional HTTP request headers for each custom provider.
-- Configure global `User-Agent` and additional headers in the WebUI for every model request.
+- Configure global `User-Agent` and additional headers in the web or desktop UI for every model request.
 - Fill either global or per-provider `User-Agent` fields from common presets while retaining free-form input.
 - Apply the same custom headers to normal model requests and Fetch available models.
 - Declare each custom model as text-only or text-and-image capable.
@@ -23,7 +27,7 @@ A WebUI plugin for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-ha
 
 ### Custom provider settings
 
-The plugin inserts request-header and model-capability fields into the existing custom-provider form. The highlighted areas show `User-Agent`, additional headers, image input, the default reasoning level, and per-model reasoning mappings.
+The plugin inserts request-header and model-capability fields into the existing custom-provider form. These screenshots illustrate an earlier version; newer Harness versions use updated buttons and layouts. The highlighted areas show `User-Agent`, additional headers, image input, the default reasoning level, and per-model reasoning mappings.
 
 ![Custom provider request headers, image input, and reasoning settings](assets/img01.png)
 
@@ -37,85 +41,94 @@ Enabled reasoning levels appear in the conversation composer. The example expose
 
 ### Prerequisites
 
-- Node.js `^22.19.0` or `>=24.0.0`; Node.js 24 LTS is recommended.
-- Git, used to install the plugin from GitHub.
-- pnpm. `dsh plugin` invokes pnpm in the Web profile directory to manage plugins.
-- DeepSeek Harness `0.1.1-rc.2` or a compatible release with the `web` profile and native `supportsDeveloperRole` support.
+- DeepSeek Harness `0.2.2-rc.1`. Use the official CLI for the web edition and the CLI shipped with the matching desktop application for desktop.
+- Packaging from source or using the standalone CLI requires Node.js `^22.19.0` or `>=24.0.0`; Node.js 24 LTS is recommended.
+- The standalone `dsh plugin` command uses pnpm to manage profile plugins. For desktop, use the bundled CLI described below.
 
 Check the environment in PowerShell:
 
 ```powershell
 node --version
 npx --version
-git --version
 corepack enable
 pnpm --version
 ```
 
 If `corepack enable` fails because of insufficient permissions, run it once from an administrator PowerShell or follow the [pnpm installation guide](https://pnpm.io/installation).
 
-Stop the running WebUI before installing, upgrading, or removing the plugin, then restart it when the command completes.
+Stop the corresponding web service or desktop application before installing, upgrading, or removing the plugin, then restart it when the command completes.
 
-### Option 1: Install a release TGZ (recommended)
+### Download the 0.10.0 package (recommended)
 
-This installs a tested, fixed version that does not change with the `main` branch. To install `v0.5.0`:
+Download `dsh-custom-provider-settings-0.10.0.tgz` from the [v0.10.0 release](https://github.com/supersealwqas/dsh-custom-provider-settings/releases/tag/v0.10.0), or save it into a `dist` folder under the current directory with PowerShell:
 
 ```powershell
-npx --yes -p @deepseek-ai/dsh dsh plugin --profile web add https://github.com/supersealwqas/dsh-custom-provider-settings/releases/download/v0.5.0/dsh-custom-provider-settings-0.5.0.tgz
+New-Item -ItemType Directory -Force .\dist | Out-Null
+Invoke-WebRequest -Uri 'https://github.com/supersealwqas/dsh-custom-provider-settings/releases/download/v0.10.0/dsh-custom-provider-settings-0.10.0.tgz' -OutFile .\dist\dsh-custom-provider-settings-0.10.0.tgz
 ```
 
-Start the WebUI after installation:
+Both installation commands below use this file. For a manual download, place the package in `dist` or replace the command's path with its actual location.
+
+### Build from source (optional)
+
+Alternatively, run these commands in the repository to package the current source:
 
 ```powershell
-npx --yes -p @deepseek-ai/dsh dsh web
-```
-
-The WebUI listens on `http://127.0.0.1:3080` by default. If `dsh` is installed globally, the shorter `dsh plugin ...` and `dsh web` forms are equivalent.
-
-### Option 2: Install from the GitHub main branch
-
-This installs the current `main` branch and is suitable for users who want the newest changes immediately. On first use, `npx` downloads the official DSH NPM package and its dependencies:
-
-```powershell
-npx --yes -p @deepseek-ai/dsh dsh plugin --profile web add github:supersealwqas/dsh-custom-provider-settings
-```
-
-Start the WebUI after installation:
-
-```powershell
-npx --yes -p @deepseek-ai/dsh dsh web
-```
-
-### Option 3: Install from a local checkout
-
-Use this method when changing or debugging the plugin. Create a TGZ package in the repository and install it into the Web profile:
-
-```powershell
-New-Item -ItemType Directory -Force .\dist
+npm install
+npm test
+New-Item -ItemType Directory -Force .\dist | Out-Null
 npm pack --pack-destination .\dist
-npx --yes -p @deepseek-ai/dsh dsh plugin --profile web add .\dist\dsh-custom-provider-settings-0.5.0.tgz
-npx --yes -p @deepseek-ai/dsh dsh web
 ```
 
-The `dist` directory and TGZ files are ignored by `.gitignore` and are not uploaded to the repository.
+Skip this step if you downloaded the release package.
+
+### Install into the web edition
+
+```powershell
+npx --yes -p @deepseek-ai/dsh@0.2.2-rc.1 dsh plugin --profile web add .\dist\dsh-custom-provider-settings-0.10.0.tgz
+npx --yes -p @deepseek-ai/dsh@0.2.2-rc.1 dsh web
+```
+
+The WebUI listens on `127.0.0.1:3080` by default; open the URL printed at startup. If your global `dsh --version` already reports `0.2.2-rc.1`, the shorter `dsh plugin ...` and `dsh web` forms are equivalent.
+
+### Install into Windows desktop
+
+Use `resources\runtime\cli\bin\dsh.cmd` under the desktop installation directory. This example uses `D:\App\DeepSeek Harness`; replace it with your actual installation directory:
+
+```powershell
+$desktopCli = 'D:\App\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd'
+& $desktopCli --version
+& $desktopCli plugin --profile desktop add (Resolve-Path .\dist\dsh-custom-provider-settings-0.10.0.tgz).Path
+```
+
+Reopen DeepSeek Harness from its desktop shortcut afterward. The ordinary npm CLI does not manage the `desktop` profile; use the bundled CLI for these commands.
+
+The two profiles manage plugins and configuration independently. Installing into the web profile does not install into desktop, or vice versa. If you use a custom `DSH_HOME`, the CLI command and its corresponding application must use the same directory.
+
+The `dist` directory and TGZ files are ignored by `.gitignore` and are not committed with the source.
 
 ### Upgrade
 
-Stop the WebUI and run the matching `add` command again. DSH updates the installed plugin without requiring a separate removal. For a TGZ installation, replace the version and filename in the command with the target version; see [Releases](https://github.com/supersealwqas/dsh-custom-provider-settings/releases) for the available versions. Restart the WebUI afterward.
+Stop the corresponding application and run that profile's `add` command again with the updated TGZ. DSH updates the installed plugin without requiring a separate removal. After rebuilding the source, reinstall the new package before restarting the application.
+
+When repacking the same version for testing, give the TGZ a new filename (for example, append its content hash) before running `add`; otherwise pnpm may reuse its cached package from the same path.
 
 ### Uninstall
 
 ```powershell
-npx --yes -p @deepseek-ai/dsh dsh plugin --profile web remove dsh-custom-provider-settings
+# Web
+npx --yes -p @deepseek-ai/dsh@0.2.2-rc.1 dsh plugin --profile web remove dsh-custom-provider-settings
+# Desktop, using $desktopCli from above
+& $desktopCli plugin --profile desktop remove dsh-custom-provider-settings
 ```
 
-Restart the WebUI to remove the plugin controls and behavior. Settings already stored in `settings.yaml`, including global headers and provider extension fields, are not deleted automatically.
+Restart the corresponding application to remove the plugin controls and global request-header overrides. Image input, reasoning levels, and `compat` fields are native Harness provider settings and can still be managed in the Models settings.
 
 ## Usage
 
 1. Open Settings > Models.
 2. In the Global model request headers area at the top of the model list, enter a `User-Agent` or other headers. Leave it empty to keep Harness defaults.
-3. If needed, edit a provider carrying the Custom tag that already contains a model, or choose Add provider > Add a custom provider and enter its models.
+3. If needed, edit a provider carrying the Custom tag that already contains a model, or choose Add model provider > Custom model API and enter its models.
 4. In the inserted per-provider Request headers area, configure headers for that custom provider; matching local values take precedence over global values.
 5. For a compatible custom OpenAI provider, enable `Send system prompts with the system role` when its endpoint rejects the `developer` role. An existing native `supportsDeveloperRole: false` setting appears as an already-checked box.
 6. Under Model capabilities, choose each model's input and reasoning capabilities. Select Text and images only when both the API and model support image input.
@@ -123,6 +136,8 @@ Restart the WebUI to remove the plugin controls and behavior. Settings already s
 8. Start a new conversation and select the model; global headers are applied automatically.
 
 Fetch available models uses the request-header values currently entered in the same form, including values that have not been saved yet. This allows model discovery to work with endpoints that require a particular `User-Agent` or another custom header.
+
+Clearing unsaved per-provider headers before fetching models removes the previously saved extra headers while preserving Harness defaults and credentials. Desktop discovery uses the application's native transport and does not require an additional web service.
 
 Global headers are also applied to model discovery. The merge order is Harness defaults, global headers, then custom-provider headers, so matching local values have the highest priority.
 
@@ -158,42 +173,55 @@ The control appears only for custom OpenAI protocols whose native pi-ai compatib
 
 ## Stored settings
 
-The following example shows the actual namespace hierarchy in `settings.yaml`:
+Newer Harness versions store editable configuration in each profile's `cordis.patch.yml`. The default Windows locations are:
+
+- Web: `%USERPROFILE%\.dsh\profiles\web\cordis.patch.yml`
+- Desktop: `%USERPROFILE%\.dsh\profiles\desktop\cordis.patch.yml`
+
+With a custom `DSH_HOME`, use `profiles\<profile>\cordis.patch.yml` below that directory. Open configuration file in Settings opens the file used by the current application. The configuration structure is:
 
 ```yaml
-dsh-custom-provider-settings:
-  globalHeaders:
-    User-Agent: my-global-client/1.0
-    X-Client-Name: all-models
+- id: dsh-custom-provider-settings
+  name: dsh-custom-provider-settings
+  config:
+    globalHeaders:
+      User-Agent: my-global-client/1.0
+      X-Client-Name: all-models
 
-llm-pi-ai:
-  providers:
-    agdsf:
-      headers:
-        User-Agent: my-client/1.0
-        X-Client-Name: my-client
-      reasoning: high
-      compat:
-        thinkingFormat: deepseek
-        supportsDeveloperRole: false
-      models:
-        - id: example-model
-          input: [text, image]
-          reasoningEfforts:
-            low: low
-            medium: medium
-            high: high
+- id: llm-pi-ai
+  name: '@deepseek-ai/dsh-llm-pi-ai'
+  config:
+    providers:
+      relay:
+        headers:
+          User-Agent: my-client/1.0
+          X-Client-Name: my-client
+        reasoning: high
+        compat:
+          thinkingFormat: deepseek
+          supportsDeveloperRole: false
+        models:
+          - id: example-model
+            input: [text, image]
+            reasoningEfforts:
+              low: low
+              medium: medium
+              high: high
 ```
 
-Header values are stored as ordinary text in `settings.yaml`. Keep API keys and other secrets in the Harness credential field instead of custom headers.
+Header values are stored as ordinary text in the profile configuration. Keep API keys and other secrets in the Harness credential field instead of custom headers. Harness handles migration from the old `settings.yaml`; that file is no longer the active configuration store in current versions.
 
 Clearing the global headers removes the global override and restores the original Harness request-header behavior. Clearing a provider's headers only removes that provider's extra override.
 
 ## Troubleshooting
 
+### Startup fails with `Cannot read properties of undefined (reading 'llm')`
+
+Upgrade Harness to the tested `0.2.2-rc.1`, install plugin `0.10.0` using the steps above, and restart the corresponding application. This error was reported with plugin `0.5.0` on a newer Harness version. Version `0.10.0` prefers the current Remote interface and handles a missing legacy `connection.api`; changing model JSON or deleting configuration is unnecessary. The complete older environment described in the report has not been reproduced. See [Related issue #1](https://github.com/supersealwqas/dsh-custom-provider-settings/issues/1).
+
 ### The plugin settings do not appear
 
-Confirm that the plugin is installed in the `web` profile and restart the WebUI after installation. The global header area appears at the top of the Models list; a custom provider without models has no editable model-capability settings.
+Confirm that the web edition uses the `web` profile and the desktop edition uses `desktop`, then restart the corresponding application. The global header area appears at the top of the Models list; a custom provider without models has no editable model-capability settings. Plugin 0.9.0 has component and settings API incompatibilities with newer Harness versions; install 0.10.0.
 
 ### Fetch available models still fails
 
@@ -209,15 +237,33 @@ Edit the compatible custom OpenAI provider, enable `Send system prompts with the
 
 ### The endpoint works, but the checkbox looks unchecked
 
-Open the provider editor after restarting the WebUI. The checkbox reads the effective native `llm-pi-ai.providers.<provider>.compat.supportsDeveloperRole` value. If the YAML already contains `false` but the UI remains unchecked, force-refresh the page so the browser loads the current plugin client.
+Open the provider editor after restarting the application. The checkbox reads the effective native `llm-pi-ai.providers.<provider>.compat.supportsDeveloperRole` value. If the profile configuration already contains `false` but the UI remains unchecked, force-refresh the browser page or fully exit and reopen the desktop application to load the current plugin version.
+
+## Verification results
+
+Version 0.10.0 completed the following checks on 2026-11-04. Harness `0.2.2-rc.1` was used except for the older-version regression checks. Each group covers a different scope:
+
+| Test group | Result | Scope |
+| --- | --- | --- |
+| Automated tests | 30 passed | Client saves, settings API, model discovery, request headers, and package configuration |
+| Real Harness request pipeline + local mock API | 20 passed | Headers across provider channels, system role, image bytes, 7 reasoning levels, and 8 wire formats |
+| Real web UI + local mock API | 19 passed | Chinese/English UI, save/clear, draft model discovery, native field preservation, model reorder/delete, and reload persistence |
+| Windows desktop core UI | 10 passed | Form rendering, model discovery, header/system settings save/reopen/clear, original configuration preservation, and test-provider removal |
+| Harness `0.2.1-rc.5` backend regression | 9 passed in each of 2 configurations | Original Schemastery 3.18.5 and plugin-local 3.19.0; loading, native Config, RPC without HTTP, and request headers |
+| Live API through the web UI | 15 passed | Live model discovery, text and image conversations, the High request parameter, header save/clear, and configuration/conversation reload |
+| Direct live API checks | Model listing + 3 inference calls passed | Streaming text, High reasoning content, and synthetic-image recognition |
+
+The live web and direct API checks used `gemini-3.5-flash-lite`. The web image request recorded `reasoningEffort=high` and identified the shapes correctly, but that response contained no reasoning block; the separate direct API reasoning test returned `reasoning_content`. Desktop verification covers the core settings flows listed above, without live model inference or a complete feature review.
 
 ## Compatibility and limitations
 
-- The current release targets the public plugin interfaces and WebUI in DeepSeek Harness `0.1.1-rc.2`.
+- The adaptation and live-testing baseline for 0.10.0 is DeepSeek Harness `0.2.2-rc.1` on the web and Windows desktop editions.
+- Older-version regression checks cover backend compatibility, not the full UI of the older desktop application.
+- Mock API checks verify transmitted parameters and data. Live API checks cover the tested endpoint and model capabilities, without establishing support in every third-party model.
 - Global headers are injected into every model channel; custom-provider image, reasoning, compatibility, and per-provider header controls mount only on providers reported by Harness with `declared: true`.
 - The plugin does not modify official or built-in provider model configuration, although global headers still apply to their API requests.
 - Model names, context windows, maximum output values, and other fields owned by the original form are preserved when plugin settings are saved.
-- The current Models page has no provider-form plugin slot. This plugin locates the original accessible labels and mounts its React controls at runtime, so a future Harness form change may require a plugin update.
+- This plugin locates the original accessible labels and mounts its React controls at runtime, so a future Harness form change may require a plugin update.
 - The plugin does not patch DeepSeek Harness source files.
 
 ## Development and verification

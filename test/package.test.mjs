@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises'
 
 test('publishes both plugin halves and keeps the tarball outside the package root', async () => {
   const manifest = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
-  assert.equal(manifest.version, '0.5.0')
+  assert.equal(manifest.version, '0.10.0')
   assert.equal(manifest.dsh.bundle.patch, './cordis.patch.yml')
   assert.equal(manifest.dsh.client.platform, 'web')
   assert.equal(manifest.files.includes('client.js'), true)

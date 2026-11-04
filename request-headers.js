@@ -2,6 +2,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 
 const RUNTIME_KEY = Symbol.for('dsh-custom-provider-settings.request-headers')
+const REMOVE_HEADERS = Symbol.for('dsh-custom-provider-settings.remove-headers')
 function objectOf(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value) ? value : {}
 }
@@ -20,10 +21,11 @@ const SETTINGS_NAMESPACE = 'dsh-custom-provider-settings'
  * Run one host-side operation with explicit final request headers.
  * @param headers - request headers for this operation only.
  * @param callback - operation that may issue provider fetches.
+ * @param removeHeaders - saved draft fields to remove before applying overrides.
  * @returns the callback result.
  */
-export function runWithRequestHeaders(headers, callback) {
-  return runtime.storage.run(objectOf(headers), callback)
+export function runWithRequestHeaders(headers, callback, removeHeaders = []) {
+  return runtime.storage.run({ ...objectOf(headers), [REMOVE_HEADERS]: removeHeaders }, callback)
 }
 
 /**
@@ -63,13 +65,15 @@ export function configuredHeaders(settings, provider, includeProvider = true) {
  * @param input - fetch input whose Request headers are inherited.
  * @param init - optional fetch initialization whose headers win the Request.
  * @param overrides - provider-owned final header values.
+ * @param removeHeaders - stale saved header names to remove from this request.
  * @returns a new init object; the caller's objects are not mutated.
  */
-export function withHeaderOverrides(input, init, overrides) {
+export function withHeaderOverrides(input, init, overrides, removeHeaders = []) {
   const headers = new Headers(input instanceof Request ? input.headers : undefined)
   if (init?.headers !== undefined) {
     new Headers(init.headers).forEach((value, name) => headers.set(name, value))
   }
+  for (const name of removeHeaders) headers.delete(name)
   for (const [name, value] of Object.entries(overrides)) headers.set(name, value)
   return { ...init, headers }
 }
@@ -84,7 +88,7 @@ function installFetchBridge(ctx) {
         const context = runtime.storage.getStore()
         return context === undefined
           ? base.call(globalThis, input, init)
-          : base.call(globalThis, input, withHeaderOverrides(input, init, context))
+          : base.call(globalThis, input, withHeaderOverrides(input, init, context, context[REMOVE_HEADERS]))
       }
       runtime.fetch = { base, wrapped }
       globalThis.fetch = wrapped
@@ -112,12 +116,13 @@ function applyLatestDiscovery(target, state) {
     state.installedWrapper = undefined
     return
   }
-  const wrapper = async function discoverModelsWithHeaders(settingsNs, request) {
-    if (runtime.storage.getStore() !== undefined) return state.base.call(this, settingsNs, request)
+  const wrapper = async function discoverModelsWithHeaders(...args) {
+    const [settingsNs, request] = args
+    if (runtime.storage.getStore() !== undefined) return state.base.apply(this, args)
     const headers = configuredHeaders(latest.settings(), request?.provider, String(settingsNs) === 'llm-pi-ai')
     return headers === undefined
-      ? state.base.call(this, settingsNs, request)
-      : runWithRequestHeaders(headers, () => state.base.call(this, settingsNs, request))
+      ? state.base.apply(this, args)
+      : runWithRequestHeaders(headers, () => state.base.apply(this, args))
   }
   target.discoverModels = wrapper
   state.installedWrapper = wrapper
@@ -176,8 +181,6 @@ export function installRequestHeaderBridge(ctx) {
   installDiscoveryBridge(ctx, settings)
   ctx.on('llm/stream', (options, next) => {
     const headers = configuredHeaders(settings(), options.provider)
-    return headers === undefined
-      ? next()
-      : scopedStream(headers, next)
+    return scopedStream(headers ?? {}, next)
   })
 }
