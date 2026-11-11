@@ -4,6 +4,17 @@
 
 A plugin for the web and desktop editions of [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) that adds global model request headers and extends user-defined custom providers with per-provider headers, image-input declarations, reasoning-level settings, and native system-role compatibility controls. It loads through the DSH plugin system and does not modify Harness source files.
 
+## Quick installation (recommended)
+
+Install the published npm package directly in DSH desktop:
+
+1. Open **Plugins → Add plugin**.
+2. Select **npm official source** (`https://registry.npmjs.org/`).
+3. Enter `dsh-custom-provider-settings`. To pin the version, enter `dsh-custom-provider-settings@0.10.0`.
+4. Click **Install → Enable now**. The plugin is enabled when its status shows **Running**.
+
+[View the package on npm](https://www.npmjs.com/package/dsh-custom-provider-settings)
+
 The current version is **0.10.0**, updated for the settings API, UI components, and desktop transport in Harness **0.2.2-rc.1**. Install it into the `web` profile for the browser UI or the `desktop` profile for the desktop application.
 
 [v0.10.0 release notes](https://github.com/supersealwqas/dsh-custom-provider-settings/releases/tag/v0.10.0) · [Download the 0.10.0 TGZ package](https://github.com/supersealwqas/dsh-custom-provider-settings/releases/download/v0.10.0/dsh-custom-provider-settings-0.10.0.tgz)
@@ -39,7 +50,9 @@ Enabled reasoning levels appear in the conversation composer. The example expose
 
 ## Installation
 
-### Prerequisites
+The following sections cover installation with the CLI, TGZ packages, and source builds. For installation through the desktop UI, follow [Quick installation](#quick-installation-recommended) above.
+
+### Prerequisites for CLI installation
 
 - DeepSeek Harness `0.2.2-rc.1`. Use the official CLI for the web edition and the CLI shipped with the matching desktop application for desktop.
 - Packaging from source or using the standalone CLI requires Node.js `^22.19.0` or `>=24.0.0`; Node.js 24 LTS is recommended.
@@ -56,9 +69,23 @@ pnpm --version
 
 If `corepack enable` fails because of insufficient permissions, run it once from an administrator PowerShell or follow the [pnpm installation guide](https://pnpm.io/installation).
 
-Stop the corresponding web service or desktop application before installing, upgrading, or removing the plugin, then restart it when the command completes.
+When using the CLI, stop the corresponding web service or desktop application before installing, upgrading, or removing the plugin, then restart it when the command completes.
 
-### Download the 0.10.0 package (recommended)
+### Install by package name with the CLI
+
+After stopping the corresponding application, install by package name:
+
+```powershell
+# Web
+npx --yes -p @deepseek-ai/dsh@0.2.2-rc.1 dsh plugin --profile web add dsh-custom-provider-settings@0.10.0
+# Desktop; replace the installation directory with your actual path
+$desktopCli = 'D:\App\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd'
+& $desktopCli plugin --profile desktop add dsh-custom-provider-settings@0.10.0
+```
+
+The installation source is the registry used to download npm packages and their dependencies; the plugin name or installation address identifies the plugin to install. A custom source must be an npm-compatible registry URL, such as a registry mirror. Do not use `https://github.com/supersealwqas/dsh-custom-provider-settings` as the source. A GitHub repository URL can be entered as the plugin installation address, but it does not replace the npm registry. GitHub and TGZ installations still download dependencies from the npm registry.
+
+### Download the 0.10.0 package (optional)
 
 Download `dsh-custom-provider-settings-0.10.0.tgz` from the [v0.10.0 release](https://github.com/supersealwqas/dsh-custom-provider-settings/releases/tag/v0.10.0), or save it into a `dist` folder under the current directory with PowerShell:
 
@@ -107,13 +134,13 @@ The two profiles manage plugins and configuration independently. Installing into
 
 The `dist` directory and TGZ files are ignored by `.gitignore` and are not committed with the source.
 
-### Upgrade
+### Upgrade with the CLI
 
 Stop the corresponding application and run that profile's `add` command again with the updated TGZ. DSH updates the installed plugin without requiring a separate removal. After rebuilding the source, reinstall the new package before restarting the application.
 
 When repacking the same version for testing, give the TGZ a new filename (for example, append its content hash) before running `add`; otherwise pnpm may reuse its cached package from the same path.
 
-### Uninstall
+### Uninstall with the CLI
 
 ```powershell
 # Web

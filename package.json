@@ -43,6 +43,10 @@
   "scripts": {
     "test": "node --test"
   },
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org/",
+    "access": "public"
+  },
   "dependencies": {
     "@deepseek-ai/schemastery": "^3.18.5"
   },

@@ -2,6 +2,22 @@
 
 中文 | [English](README.en.md)
 
+## 快速安装（推荐）
+
+插件已发布到 [npm 官方仓库](https://www.npmjs.com/package/dsh-custom-provider-settings)，可在 DSH 桌面端直接输入包名安装：
+
+1. 打开“插件”页面，点击“添加插件”。
+2. 将“安装源”选为 **npm 官方源**，对应地址为 `https://registry.npmjs.org/`。
+3. 在“包名或地址”中填写：
+
+   ```text
+   dsh-custom-provider-settings
+   ```
+
+4. 点击“安装”，安装成功后点击“立即启用”。
+
+需要固定版本时，可填写 `dsh-custom-provider-settings@0.10.0`。安装和启用已在 DSH 桌面端验证，插件显示“运行中”。
+
 为 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 网页端和桌面端增加全局模型请求头，并为用户添加的自定义模型提供方补充局部请求头、图像输入、思考等级和原生 system 角色兼容设置。插件通过 DSH 插件机制加载，不修改 Harness 源代码。
 
 当前版本为 **0.10.0**，适配 Harness **0.2.2-rc.1** 的设置接口、网页组件和桌面通信方式。安装时分别选择网页端的 `web` profile 或桌面端的 `desktop` profile。
@@ -39,7 +55,9 @@
 
 ## 安装
 
-### 安装前准备
+下方介绍 CLI、TGZ 安装包和源码安装。桌面界面安装请按上方的[快速安装](#快速安装推荐)操作。
+
+### CLI 安装前准备
 
 - DeepSeek Harness `0.2.2-rc.1`。网页端使用官方 CLI，桌面端使用同版本桌面程序附带的 CLI。
 - 从源码打包或使用独立 CLI 时，需要 Node.js `^22.19.0` 或 `>=24.0.0`，建议 Node.js 24 LTS。
@@ -56,9 +74,23 @@ pnpm --version
 
 如果 `corepack enable` 因权限不足失败，请使用管理员 PowerShell 再执行一次，或者按照 [pnpm 官方安装说明](https://pnpm.io/installation)安装。
 
-安装、升级或卸载插件前，先退出对应的网页服务或桌面程序，操作完成后再重新启动。
+通过 CLI 安装、升级或卸载插件前，先退出对应的网页服务或桌面程序，操作完成后再重新启动。桌面界面安装按上方的“快速安装”步骤操作。
 
-### 下载 0.10.0 安装包（推荐）
+“安装源”是下载 npm 包及其依赖的仓库；“插件名称或安装地址”指定要安装哪个插件。自定义安装源必须是兼容 npm 的仓库地址，不能填 `https://github.com/supersealwqas/dsh-custom-provider-settings`。GitHub 仓库链接可以填在插件安装地址中，但它不会代替 npm 安装源。GitHub 和 TGZ 安装也需要从 npm 安装源下载依赖。
+
+### 通过 CLI 按包名安装
+
+退出对应应用后，也可以按包名使用 CLI 安装：
+
+```powershell
+# 网页端
+npx --yes -p @deepseek-ai/dsh@0.2.2-rc.1 dsh plugin --profile web add dsh-custom-provider-settings@0.10.0
+# 桌面端，替换为实际安装目录
+$desktopCli = 'D:\App\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd'
+& $desktopCli plugin --profile desktop add dsh-custom-provider-settings@0.10.0
+```
+
+### 下载 0.10.0 安装包（可选）
 
 从 [v0.10.0 Release](https://github.com/supersealwqas/dsh-custom-provider-settings/releases/tag/v0.10.0) 下载 `dsh-custom-provider-settings-0.10.0.tgz`，或在 PowerShell 中将它保存到当前目录的 `dist` 文件夹：
 
