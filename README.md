@@ -1,216 +1,99 @@
-# DSH 自定义模型提供方设置插件
+# DSH 自定义模型提供方设置插件（0.3 适配版）
 
-中文 | [English](README.en.md)
+面向 **DeepSeek Harness `0.3.0-rc.4`** 的社区适配分支。为自定义模型提供方配置请求头、默认思考等级和 OpenAI 协议兼容项，并在模型设置页底部配置全局请求头。
 
-## 快速安装（推荐）
+本仓库 [NycticoraxWatt/dsh-custom-provider-tweak](https://github.com/NycticoraxWatt/dsh-custom-provider-tweak) 由 [NycticoraxWatt](https://github.com/NycticoraxWatt) 维护，改编自 [supersealwqas/dsh-custom-provider-settings](https://github.com/supersealwqas/dsh-custom-provider-settings)（MIT）。仓库名使用 `tweak` 以区别于上游；为兼容现有 profile 配置，npm 包名、插件名和配置命名空间仍保留为 `dsh-custom-provider-settings`。本分支版本为 **0.11.0**，**没有发布到 npm**；npm 上的同名包是上游的 0.2.2 适配版，不是本分支。
 
-插件已发布到 [npm 官方仓库](https://www.npmjs.com/package/dsh-custom-provider-settings)，可在 DSH 桌面端直接输入包名安装：
+> 兼容范围：本分支以 DSH `0.3.0-rc.4` 为验证基线。仍在使用 DSH `0.2.2` 的用户请安装上游 `0.10.0`，不要混用本分支。
 
-1. 打开“插件”页面，点击“添加插件”。
-2. 将“安装源”选为 **npm 官方源**，对应地址为 `https://registry.npmjs.org/`。
-3. 在“包名或地址”中填写：
+## 这个适配版提供什么
 
-   ```text
-   dsh-custom-provider-settings
-   ```
+- 在“设置 → 模型”底部提供**全局模型请求头**卡片，可填写 `User-Agent`（含预设）及任意其他请求头；清空后恢复 Harness 原有请求头行为。
+- 在每个已保存的自定义提供方卡片中提供可折叠的**请求头与兼容设置**：
+  - 提供方局部 `User-Agent` 和其他请求头；同名时局部值覆盖全局值。
+  - 提供方默认思考等级。
+  - `openai-completions` 的思考参数格式（`thinkingFormat`）。
+  - 使用 `system` 角色发送系统提示词（DSH 原生 `compat.supportsDeveloperRole: false`）。
+- “获取可用模型”会使用该提供方表单中**尚未保存的局部请求头草稿**；全局请求头使用已保存的值。请求经插件自己的 Host Remote 发出，桌面和网页端都不依赖额外的本地 HTTP 服务。
+- 保存只写入本插件负责的路径，不重建或覆盖提供方下面的 `models`、模型能力、密钥引用或其他原生字段。
 
-4. 点击“安装”，安装成功后点击“立即启用”。
+### 模型输入与思考等级已改用 DSH 原生控件
 
-需要固定版本时，可填写 `dsh-custom-provider-settings@0.10.0`。安装和启用已在 DSH 桌面端验证，插件显示“运行中”。
-
-为 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 网页端和桌面端增加全局模型请求头，并为用户添加的自定义模型提供方补充局部请求头、图像输入、思考等级和原生 system 角色兼容设置。插件通过 DSH 插件机制加载，不修改 Harness 源代码。
-
-当前版本为 **0.10.0**，适配 Harness **0.2.2-rc.1** 的设置接口、网页组件和桌面通信方式。安装时分别选择网页端的 `web` profile 或桌面端的 `desktop` profile。
-
-[v0.10.0 发布说明](https://github.com/supersealwqas/dsh-custom-provider-settings/releases/tag/v0.10.0) · [下载 0.10.0 TGZ 安装包](https://github.com/supersealwqas/dsh-custom-provider-settings/releases/download/v0.10.0/dsh-custom-provider-settings-0.10.0.tgz)
-
-> 全局请求头会作用于所有渠道和所有模型，包括 DeepSeek 官方、内置第三方和自定义提供方；局部请求头、模型能力和兼容性设置仍只显示在带“自定义”标记的提供方中。
-
-## 功能
-
-- 为每个自定义提供方配置 `User-Agent` 和其他 HTTP 请求头。
-- 在网页端或桌面端配置全局 `User-Agent` 和其他请求头，作为所有模型 API 请求的通用请求头。
-- 为全局和局部 `User-Agent` 提供常用预设，同时保留自由输入。
-- 将同一组自定义请求头用于普通模型请求和“获取可用模型”。
-- 将每个自定义模型声明为仅文本或支持文本与图像输入。
-- 配置模型可选择的思考等级，并把每个等级映射为 API 实际接收的值。
-- 设置提供方默认思考等级。
-- 为 `openai-completions` 提供方配置思考参数格式。
-- 按自定义提供方管理 DSH 原生的 `compat.supportsDeveloperRole`，兼容拒绝 `developer` 消息的 OpenAI 协议第三方接口。
-- 清空全局请求头后恢复 Harness 原有请求头行为。
-
-## 实机演示
-
-### 自定义提供方设置
-
-插件会在原有的自定义提供方表单中插入请求头和模型能力配置。以下为较早版本的功能示意图；新版 Harness 的按钮和布局有所调整。红框区域展示了 `User-Agent`、其他请求头、图像输入、默认思考等级以及每个模型的思考等级映射。
-
-![自定义提供方的请求头、图像输入和思考等级设置](assets/img01.png)
-
-### 思考等级选择器
-
-启用的思考等级会出现在对话输入框中。图中提供 Default、Off、Low、Medium、High、Xhigh 和 Max，并选择了 Xhigh。
-
-![DeepSeek Harness 对话输入框中的思考等级选择器](assets/img02.png)
+DSH `0.3.0-rc.4` 的模型编辑器已经原生支持每个模型的输入模态（文本 / 图片）和 `reasoningEfforts` 等级映射。因此本适配版**移除了上游 0.10.0 中重复插入的模型能力编辑器**，避免两个编辑器争抢同一字段。展开模型行后，直接使用原生的“输入类型”“推理等级”等控件即可；已有配置无需迁移。
 
 ## 安装
 
-下方介绍 CLI、TGZ 安装包和源码安装。桌面界面安装请按上方的[快速安装](#快速安装推荐)操作。
+先完全退出目标 DeepSeek Harness 实例，再安装并重新启动。`web` 和 `desktop` profile 相互独立。
 
-### CLI 安装前准备
+### 方式一：Release 的 TGZ 包（推荐）
 
-- DeepSeek Harness `0.2.2-rc.1`。网页端使用官方 CLI，桌面端使用同版本桌面程序附带的 CLI。
-- 从源码打包或使用独立 CLI 时，需要 Node.js `^22.19.0` 或 `>=24.0.0`，建议 Node.js 24 LTS。
-- 独立 CLI 的 `dsh plugin` 使用 pnpm 管理 profile 中的插件；桌面端请使用下文的内置 CLI。
+从 [本仓库 Releases](https://github.com/NycticoraxWatt/dsh-custom-provider-tweak/releases/latest) 下载 `dsh-custom-provider-settings-0.11.0.tgz`。
 
-可先在 PowerShell 中检查环境：
+桌面端使用程序自带的 CLI（路径按实际安装位置替换）：
 
 ```powershell
-node --version
-npx --version
-corepack enable
-pnpm --version
+$desktopCli = 'C:\Program Files\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd'
+& $desktopCli plugin --profile desktop add (Resolve-Path .\dsh-custom-provider-settings-0.11.0.tgz).Path
 ```
 
-如果 `corepack enable` 因权限不足失败，请使用管理员 PowerShell 再执行一次，或者按照 [pnpm 官方安装说明](https://pnpm.io/installation)安装。
-
-通过 CLI 安装、升级或卸载插件前，先退出对应的网页服务或桌面程序，操作完成后再重新启动。桌面界面安装按上方的“快速安装”步骤操作。
-
-“安装源”是下载 npm 包及其依赖的仓库；“插件名称或安装地址”指定要安装哪个插件。自定义安装源必须是兼容 npm 的仓库地址，不能填 `https://github.com/supersealwqas/dsh-custom-provider-settings`。GitHub 仓库链接可以填在插件安装地址中，但它不会代替 npm 安装源。GitHub 和 TGZ 安装也需要从 npm 安装源下载依赖。
-
-### 通过 CLI 按包名安装
-
-退出对应应用后，也可以按包名使用 CLI 安装：
+网页端 CLI：
 
 ```powershell
-# 网页端
-npx --yes -p @deepseek-ai/dsh@0.2.2-rc.1 dsh plugin --profile web add dsh-custom-provider-settings@0.10.0
-# 桌面端，替换为实际安装目录
-$desktopCli = 'D:\App\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd'
-& $desktopCli plugin --profile desktop add dsh-custom-provider-settings@0.10.0
+npx --yes -p @deepseek-ai/dsh@0.3.0-rc.4 dsh plugin --profile web add (Resolve-Path .\dsh-custom-provider-settings-0.11.0.tgz).Path
 ```
 
-### 下载 0.10.0 安装包（可选）
+### 方式二：从 GitHub 源码安装
 
-从 [v0.10.0 Release](https://github.com/supersealwqas/dsh-custom-provider-settings/releases/tag/v0.10.0) 下载 `dsh-custom-provider-settings-0.10.0.tgz`，或在 PowerShell 中将它保存到当前目录的 `dist` 文件夹：
+在 DSH `0.3.0-rc.4` 自带的 CLI 中：
 
 ```powershell
-New-Item -ItemType Directory -Force .\dist | Out-Null
-Invoke-WebRequest -Uri 'https://github.com/supersealwqas/dsh-custom-provider-settings/releases/download/v0.10.0/dsh-custom-provider-settings-0.10.0.tgz' -OutFile .\dist\dsh-custom-provider-settings-0.10.0.tgz
+& $desktopCli plugin --profile desktop add github:NycticoraxWatt/dsh-custom-provider-tweak#main
 ```
 
-下方两端的安装命令都使用这个文件。手动下载时，可将安装包放入 `dist`，或将命令中的路径改为实际文件位置。
+安装过程仍会从 npm 获取运行依赖。如果所使用的包管理器不接受上述 GitHub 简写，请改用 Release TGZ 或本地打包。
 
-### 从源码生成安装包（可选）
+### 本地打包（开发）
 
-也可以在本仓库目录执行以下命令，从当前源码生成安装包：
+需要 Node.js `24.22.3` 或 `26.13.1+`：
 
 ```powershell
-npm install
+npm ci
 npm test
 New-Item -ItemType Directory -Force .\dist | Out-Null
 npm pack --pack-destination .\dist
+& $desktopCli plugin --profile desktop add (Resolve-Path .\dist\dsh-custom-provider-settings-0.11.0.tgz).Path
 ```
 
-已下载 Release 安装包时，无需重复打包。
-
-### 安装到网页端
-
-```powershell
-npx --yes -p @deepseek-ai/dsh@0.2.2-rc.1 dsh plugin --profile web add .\dist\dsh-custom-provider-settings-0.10.0.tgz
-npx --yes -p @deepseek-ai/dsh@0.2.2-rc.1 dsh web
-```
-
-WebUI 默认监听 `127.0.0.1:3080`；使用启动时输出的链接打开页面。如果全局 `dsh --version` 已显示 `0.2.2-rc.1`，可以使用更短的 `dsh plugin ...` 和 `dsh web`。
-
-### 安装到 Windows 桌面端
-
-使用桌面程序安装目录下的 `resources\runtime\cli\bin\dsh.cmd`。下面以安装在 `D:\App\DeepSeek Harness` 为例，路径不同请替换为实际目录：
-
-```powershell
-$desktopCli = 'D:\App\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd'
-& $desktopCli --version
-& $desktopCli plugin --profile desktop add (Resolve-Path .\dist\dsh-custom-provider-settings-0.10.0.tgz).Path
-```
-
-完成后通过桌面快捷方式重新打开 DeepSeek Harness。普通 npm CLI 不负责 `desktop` profile，不能用全局 `dsh` 代替这里的内置 CLI。
-
-两个 profile 独立管理插件和配置。网页端安装成功后，桌面端仍需单独安装；反之亦然。若设置过自定义 `DSH_HOME`，命令与对应应用必须使用同一个目录。
-
-`dist` 目录和 TGZ 文件已被 `.gitignore` 忽略，不随源码提交。
-
-### 升级
-
-退出对应应用后，使用更新后的 TGZ 再次执行该 profile 的 `add` 命令即可升级，不需要先卸载。重新打包源码后，也需要重新安装安装包，再启动应用。
-
-同版本重新打包测试时，请先给 TGZ 换一个新文件名（例如加上内容哈希），再执行 `add`；否则 pnpm 可能沿用同路径安装包的缓存。
+重新打包同版本测试时请换一个新文件名或先卸载旧包，避免包管理器沿用同路径缓存。
 
 ### 卸载
 
 ```powershell
-# 网页端
-npx --yes -p @deepseek-ai/dsh@0.2.2-rc.1 dsh plugin --profile web remove dsh-custom-provider-settings
-# 桌面端，沿用上面的 $desktopCli
 & $desktopCli plugin --profile desktop remove dsh-custom-provider-settings
 ```
 
-重新启动对应应用后，插件加入的配置区域和全局请求头覆盖停止生效。图像输入、思考等级与 `compat` 属于 Harness 原生提供方配置，可在模型设置中继续管理。
-
 ## 使用方法
 
-1. 打开“设置” > “模型”。
-2. 在模型列表顶部的“全局模型请求头”区域填写 `User-Agent` 或其他请求头。留空表示继续使用 Harness 内置默认请求头。
-3. 需要时编辑带“自定义”标记且已经包含模型的提供方，或者选择“添加模型提供商” > “自定义模型 API”并填写模型。
-4. 在插件插入的“请求头”区域配置仅针对该自定义提供方的请求头；同名时由这个局部值覆盖全局值。
-5. 如果兼容的 OpenAI 协议自定义提供方拒绝 `developer` 角色，请勾选“使用 system 角色发送系统提示词”。已有原生 `supportsDeveloperRole: false` 配置会自动显示为已勾选。
-6. 在“模型能力”中选择每个模型的输入能力和思考能力。只有 API 和模型都支持图像输入时，才选择“文本与图像”。
-7. 使用原表单的“保存”或“创建提供商”按钮。Harness 原表单保存成功后，插件会继续保存扩展字段。
-8. 新建对话，选择模型；全局请求头会自动用于该模型请求。
+1. 打开“设置 → 模型”。
+2. 页面底部是“全局模型请求头”。修改后点击这张卡片自己的“保存”。
+3. 找到带“自定义”标记的提供方，展开其下方的“请求头与兼容设置”，填写请求头、默认思考等级、思考参数格式或 system 角色兼容项，然后点击**这个区域自己的“保存”**。它和上方原生提供方编辑器的“保存”是两次独立写入，不需要同时点击。
+4. 需要配置模型的图片输入或每模型思考等级时，点击原生“编辑”，展开对应模型行，用原生的“输入类型”“推理等级”控件并点击原生“保存”。
+5. 配置完成后新建对话并选择模型使用。
 
-“获取可用模型”会使用同一表单中当前填写的请求头，包括尚未保存的值。因此，必须依赖特定 `User-Agent` 或其他请求头的接口也可以正常获取模型列表。
+### 先创建提供方，再使用局部请求头做模型发现
 
-清空尚未保存的局部请求头后再获取模型，会移除该提供方以前保存的额外头，并保留 Harness 的默认头及凭据。桌面端通过其原生通信通道完成发现，不要求启动额外网页服务。
+DSH `0.3.0-rc.4` 只在已有模型提供方卡片或目录草稿上派发提供方扩展槽位，手写声明全新自定义 API 的创建卡片在首次保存前没有这个槽位。首次创建时可这样操作：
 
-全局请求头也会用于模型发现请求。请求头合并顺序为 Harness 默认值、全局请求头、自定义提供方局部请求头，因此局部同名字段的优先级最高。
+1. 点击“添加模型提供商 → 自定义模型 API”，先手动填写至少一个模型并创建提供方。
+2. 在列表点击该提供方的“编辑”，展开“请求头与兼容设置”，填写局部请求头；此时**不需要先点插件区域的保存**。
+3. 点击原生模型列表的“获取可用模型”。本次请求会携带当前未保存的局部请求头草稿，并合并已保存的全局请求头。
+4. 选择要添加的模型并保存原生提供方。请求头草稿可在之后单独点击插件区域的“保存”持久化。
 
-全局和自定义提供方局部的 `User-Agent` 输入框都提供以下预设：
-
-- `claude-cli/2.1.161 (external, cli)`
-- `claude-cli/2.1.161`
-- `claude-code/1.0.0`
-- `claude-code/0.1.0`
-- `Kilo-Code/1.0`
-
-选择预设后会替换输入框当前内容；输入框仍然可以手动编辑，也可以填写列表之外的任意 `User-Agent`。
-
-## 验证图像输入
-
-1. 将模型的输入能力设为“文本与图像”，然后保存提供方。
-2. 使用该模型新建对话。
-3. 上传一张包含唯一字符串的 PNG 或 JPEG，例如 `VISION-7392`。
-4. 要求模型只返回图片中看到的字符串。
-
-模型正确返回字符串，说明 Harness 已接受附件，并且接口成功处理了图片。这个设置只是向 Harness 声明模型能力，无法让原本不支持视觉输入的 API 或模型获得图像识别能力。
-
-## system 角色兼容
-
-这个复选框只是 DSH 原生 pi-ai 兼容配置的 WebUI，不会由插件拦截或改写 JSON 请求体。
-
-- 勾选：为当前自定义提供方写入 `compat.supportsDeveloperRole: false`。
-- 取消勾选：只删除 `supportsDeveloperRole`，恢复 DSH/pi-ai 自动检测。
-- 作用范围：影响当前提供方下面的所有模型，不影响其他提供方。
-- 字段保留：不会删除同一 `compat` 下的 `thinkingFormat`、`supportsReasoningEffort` 等其他配置。
-
-只有原生 pi-ai 兼容类型支持该字段的 OpenAI 协议自定义提供方才会显示此选项。
+全局请求头会作用于所有模型渠道的请求；“请求头与兼容设置”区域及局部覆盖只出现在带“自定义”标记的已声明提供方中。
 
 ## 保存的配置
 
-新版 Harness 将可编辑配置写入对应 profile 的 `cordis.patch.yml`。默认位置为：
-
-- 网页端：`%USERPROFILE%\.dsh\profiles\web\cordis.patch.yml`
-- 桌面端：`%USERPROFILE%\.dsh\profiles\desktop\cordis.patch.yml`
-
-如果设置了 `DSH_HOME`，使用该目录下的 `profiles\<profile>\cordis.patch.yml`。也可以通过“设置”中的“打开配置文件”查看当前应用使用的文件。以下是配置层级示例：
+插件继续使用上游 `0.10.0` 兼容的配置字段。DSH `0.3.0-rc.4` 将用户覆盖保存在对应 profile 的 `cordis.patch.yml`：
 
 ```yaml
 - id: dsh-custom-provider-settings
@@ -218,22 +101,27 @@ npx --yes -p @deepseek-ai/dsh@0.2.2-rc.1 dsh plugin --profile web remove dsh-cus
   config:
     globalHeaders:
       User-Agent: my-global-client/1.0
-      X-Client-Name: all-models
+      X-Global: all-models
 
 - id: llm-pi-ai
   name: '@deepseek-ai/dsh-llm-pi-ai'
   config:
     providers:
-      relay:
+      my-relay:
+        displayName: My Relay
+        apiKeyEnv: MY_RELAY_API_KEY
+        api: openai-completions
+        baseURL: https://relay.example/v1
         headers:
-          User-Agent: my-client/1.0
-          X-Client-Name: my-client
+          User-Agent: relay-client/1.0
+          X-Relay: relay-value
         reasoning: high
         compat:
           thinkingFormat: deepseek
           supportsDeveloperRole: false
         models:
           - id: example-model
+            name: Example
             input: [text, image]
             reasoningEfforts:
               low: low
@@ -241,75 +129,39 @@ npx --yes -p @deepseek-ai/dsh@0.2.2-rc.1 dsh plugin --profile web remove dsh-cus
               high: high
 ```
 
-请求头值以普通文本存入 profile 配置。API 密钥和其他秘密信息应放在 Harness 的凭据字段中，不要写进自定义请求头。旧版 `settings.yaml` 的迁移由 Harness 处理；它已不是新版的当前配置文件。
+API 密钥和其他秘密仍由 Harness 的原生凭据字段管理，不要写进请求头。请求头合并顺序为：Harness 默认值 → 已保存的全局请求头 → 自定义提供方局部请求头，因此局部同名字段优先级最高。
 
-清空全局请求头会删除全局覆盖配置，并恢复 Harness 原有的请求头行为；清空某个提供方请求头只会清除该提供方的额外覆盖。
+`User-Agent` 输入框提供以下预设，也可以填写任意其他值：
 
-## 常见问题
+- `claude-cli/2.1.161 (external, cli)`
+- `claude-cli/2.1.161`
+- `claude-code/1.0.0`
+- `claude-code/0.1.0`
+- `Kilo-Code/1.0`
 
-### 启动时报错 `Cannot read properties of undefined (reading 'llm')`
+## 与上游 0.10.0 的主要差异
 
-建议将 Harness 升级到本次验证的 `0.2.2-rc.1`，按上方步骤安装插件 `0.10.0`，然后重启对应应用。插件 `0.5.0` 曾被报告在新版 Harness 中出现此错误；`0.10.0` 优先使用新版 Remote 接口，并处理旧 `connection.api` 缺失的情况，无需修改模型 JSON 或删除配置。原报告的完整旧环境尚未复现验证。参见 [Related issue #1](https://github.com/supersealwqas/dsh-custom-provider-settings/issues/1)。
+- `engines.dsh` 为 `^0.3.0-rc.4`，`engines.node` 为 `^24.22.3 || >=26.13.1`；DSH 对等依赖更新为 Cordis `~4.2.1` 和 `dsh-typert-protocol ^0.3.0-rc.4`。
+- 客户端从脆弱的标签、DOM、表单扫描改为注册 DSH `0.3` 的官方槽位 `settings.models.provider-card`（按 `llm-pi-ai` 适配器命名空间）和 `settings.models.footer`。
+- 客户端不再依赖 `react-dom/client` 或 UI primitives；没有 `MutationObserver`、`createRoot` 或页内第二个 React 根。
+- Host 的草稿模型发现 Remote 适配了 `0.3` 的 TC39 装饰器上下文；`DraftModelDiscovery` 的实际网络调用路径已通过真实 `0.3.0-rc.4` Host 验证。
+- 只写入请求头、`reasoning`、`compat.thinkingFormat`、`compat.supportsDeveloperRole`，不再写入 `models`。
+- 模型输入类型、模型级 `reasoningEfforts` 由 DSH 原生编辑器负责；上游重复的 UI 已删除。
+- 删除上游的 npm `publishConfig`，避免向 npm 上已被占用的同名包发布。
 
-### 页面没有显示插件配置
+## 验证
 
-确认网页端安装到了 `web` profile，桌面端安装到了 `desktop` profile，并在安装后重启对应应用。全局请求头区域位于“模型”列表顶部；自定义提供方中没有模型时，不会出现可编辑的模型能力配置。旧版 0.9.0 在新版 Harness 中存在组件和设置接口不兼容，请安装 0.10.0。
+- 针对 DSH `0.3.0-rc.4` 解析出的依赖（Cordis `4.2.1`、`dsh-typert-protocol 0.3.0-rc.4`、Schemastery `3.20.1`），31 项自动测试通过，覆盖 Host 配置验证、请求头注入、草稿发现、客户端槽位注册、设置写入与冲突重试、发现包装器恢复等。
+- 使用 DSH `0.3.0-rc.4` 自带 CLI 创建隔离的 `web` profile 并从 TGZ 安装，真实页面验证：插件加载、全局请求头保存并写回隔离配置、自定义提供方扩展保存并保留原生 `models`、刷新后回显、原生编辑器与扩展并存。
+- 本地模拟 `/v1/models` 验证发现请求确实命中 `customProviderSettings/discoverModels`，且实际收到未保存的 `User-Agent: unsaved-discovery/9.9`、`X-Relay: unsaved-value` 和全局 `X-Global`。
+- 未在自动化中重启真实的桌面 GUI；桌面端和网页端共用本适配所针对的 Web 客户端包与 Host Remote 契约。安装到当前桌面 profile 前建议先备份该 profile 的配置。
 
-### “获取可用模型”仍然失败
+## 许可证与署名
 
-先确认 Base URL、API Key 和 API 协议正确，再检查接口要求的 `User-Agent` 或其他请求头是否已经填写。插件会把表单中尚未保存的请求头一起用于本次模型列表请求。
+本项目沿用 **MIT License**，详见 [LICENSE](LICENSE)。许可证保留原项目的以下版权声明：
 
-### 对话中没有思考等级或图像上传入口
+- Copyright (c) 2026 supersealwqas
+- Copyright (c) 2026 JuneLearn（上游致谢：部分思考等级客户端逻辑改编自 [JuneLearn/dsh-reasoning-settings](https://github.com/JuneLearn/dsh-reasoning-settings)）
+- Copyright (c) 2026 NycticoraxWatt（本次 DSH 0.3 适配）
 
-保存提供方后新建对话并重新选择模型。思考等级必须在对应模型上启用；图像上传还要求该模型被声明为“文本与图像”。
-
-### 第三方 DeepSeek 接口拒绝 developer 角色
-
-编辑对应的兼容 OpenAI 协议自定义提供方，勾选“使用 system 角色发送系统提示词”并保存，然后新建对话。这个设置只作用于当前提供方，官方 DeepSeek 和其他自定义提供方的消息角色保持原样。
-
-### 接口可以使用，但复选框显示未勾选
-
-重新启动应用后再打开提供方编辑页面。复选框会读取原生 `llm-pi-ai.providers.<provider>.compat.supportsDeveloperRole` 的有效值。如果 profile 配置中已经是 `false`，界面仍未勾选，网页端可强制刷新页面；桌面端请完全退出后重启，确保加载当前插件版本。
-
-## 验证结果
-
-0.10.0 于 2026-11-04 完成以下验证。除旧版回归外，Harness 版本为 `0.2.2-rc.1`；不同测试组覆盖的范围如下：
-
-| 测试组 | 结果 | 覆盖范围 |
-| --- | --- | --- |
-| 自动测试 | 30 项通过 | 客户端保存、设置接口、模型发现、请求头与包配置 |
-| 真实 Harness 请求链 + 本地模拟 API | 20 项通过 | 多渠道请求头、system 角色、图像数据、7 个思考等级和 8 种参数格式 |
-| 真实网页界面 + 本地模拟 API | 19 项通过 | 中英文界面、保存与清空、草稿模型发现、原生字段保留、模型重排/删除、刷新恢复 |
-| Windows 桌面核心界面 | 10 项通过 | 表单显示、模型发现、请求头与 system 设置保存/重开/清空、原有配置保留和测试提供方删除 |
-| Harness `0.2.1-rc.5` 后端回归 | 2 组各 9 项通过 | 原有 Schemastery 3.18.5，以及插件单独使用 3.19.0 的依赖组合；覆盖加载、原生 Config、无 HTTP 服务的 RPC 和请求头 |
-| 真实 API 网页验证 | 15 项通过 | 实际模型发现、文本和图片对话、High 请求参数、请求头保存/清空、配置与会话刷新恢复 |
-| 独立真实 API 验证 | 模型列表 + 3 次推理通过 | 文本流式回复、High 思考内容和合成图识别 |
-
-真实网页和独立 API 验证使用 `gemini-3.5-flash-lite`。网页图片请求记录了 `reasoningEffort=high`，正确识别图形，但该次回复没有 `reasoning` 内容块；独立 API 思考测试另返回了 `reasoning_content`。桌面端验证限于表中核心设置流程，未覆盖真实模型推理或全部功能。
-
-## 兼容性与限制
-
-- 0.10.0 的本次适配与实机验证基线为 DeepSeek Harness `0.2.2-rc.1` 的网页端和 Windows 桌面端。
-- 旧版回归覆盖后端兼容性，不等同于旧版桌面界面的全功能实测。
-- 本地模拟 API 验证参数和数据的实际发送；真实 API 验证限于上述接口和模型能力，不代表任意第三方模型都支持这些能力。
-- 全局请求头会注入所有模型渠道；自定义提供方专属的图像输入、思考等级、兼容性设置和请求头编辑器只挂载到 Harness 报告为 `declared: true` 的提供方。
-- 插件不会修改 DeepSeek 官方和内置第三方提供方的模型配置，但全局请求头仍会作用于它们的 API 请求。
-- 保存插件设置时，会保留原表单管理的模型名称、上下文窗口、最大输出值和其他字段。
-- 本插件通过原页面的无障碍标签定位表单，并在运行时挂载 React 控件，因此 Harness 以后修改表单结构时可能需要更新插件。
-- 插件不会修改 DeepSeek Harness 源代码文件。
-
-## 开发与验证
-
-```powershell
-npm test
-node --check client.js
-npm pack --dry-run
-```
-
-## 致谢
-
-思考等级客户端逻辑改编自 [JuneLearn/dsh-reasoning-settings](https://github.com/JuneLearn/dsh-reasoning-settings)，遵循 MIT License。
-
-## 许可证
-
-本项目使用 MIT License，详见 [LICENSE](LICENSE)。许可证同时保留本仓库和改编来源的版权声明。
+重新分发源码、安装包或修改版时，请保留 LICENSE 中的版权声明和 MIT 许可声明。详细变更见 [CHANGELOG.md](CHANGELOG.md)。

@@ -1,7 +1,7 @@
 {
   "name": "dsh-custom-provider-settings",
-  "version": "0.10.0",
-  "description": "Global model request headers plus image input, reasoning, and DeepSeek system-role compatibility for custom providers",
+  "version": "0.11.0",
+  "description": "DeepSeek Harness 0.3.0-rc.4 community adaptation: global and per-provider model request headers, provider reasoning defaults, and reasoning wire compatibility",
   "keywords": [
     "deepseek-harness",
     "dsh",
@@ -13,13 +13,16 @@
     "developer-role"
   ],
   "author": "supersealwqas",
+  "contributors": [
+    "NycticoraxWatt"
+  ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/supersealwqas/dsh-custom-provider-settings.git"
+    "url": "git+https://github.com/NycticoraxWatt/dsh-custom-provider-tweak.git"
   },
-  "homepage": "https://github.com/supersealwqas/dsh-custom-provider-settings#readme",
+  "homepage": "https://github.com/NycticoraxWatt/dsh-custom-provider-tweak#readme",
   "bugs": {
-    "url": "https://github.com/supersealwqas/dsh-custom-provider-settings/issues"
+    "url": "https://github.com/NycticoraxWatt/dsh-custom-provider-tweak/issues"
   },
   "type": "module",
   "main": "index.js",
@@ -34,25 +37,21 @@
     "request-headers.js",
     "client.js",
     "cordis.patch.yml",
+    "CHANGELOG.md",
     "README.md",
     "README.en.md",
     "README.i18n.yaml",
-    "LICENSE",
-    "assets"
+    "LICENSE"
   ],
   "scripts": {
     "test": "node --test"
   },
-  "publishConfig": {
-    "registry": "https://registry.npmjs.org/",
-    "access": "public"
-  },
   "dependencies": {
-    "@deepseek-ai/schemastery": "^3.18.5"
+    "@deepseek-ai/schemastery": "^3.20.1"
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "~4.0.5 || ~4.1.0",
-    "@deepseek-ai/dsh-typert-protocol": "^0.2.1-rc.5 || ^0.2.2-rc.1"
+    "@deepseek-ai/cordis": "~4.2.1",
+    "@deepseek-ai/dsh-typert-protocol": "^0.3.0-rc.4"
   },
   "dsh": {
     "bundle": {
@@ -63,6 +62,8 @@
       "inject": [
         "@deepseek-ai/dsh-client-runtime",
         "@deepseek-ai/dsh-client-ui-settings",
+        "@deepseek-ai/dsh-client-ui-settings-models",
+        "@deepseek-ai/dsh-client-ui-slots",
         "@deepseek-ai/dsh-client-ui-primitives",
         "@deepseek-ai/dsh-client-locale",
         "@deepseek-ai/dsh-client-connection",
@@ -71,7 +72,8 @@
     }
   },
   "engines": {
-    "node": "^22.19.0 || >=24.0.0"
+    "node": "^24.22.3 || >=26.13.1",
+    "dsh": "^0.3.0-rc.4"
   },
   "license": "MIT"
 }

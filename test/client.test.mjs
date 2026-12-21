@@ -1,643 +1,407 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-// A small DOM fixture for the actual inline manager. Selectors run against a
-// tree, so changed labels or a missing mount cannot pass as an empty-page mock.
-class Element {
-  constructor(tagName, text = '', attributes = {}) {
-    this.tagName = tagName
-    this.text = text
-    this.attributes = attributes
-    this.children = []
-    this.dataset = {}
-    this.parentElement = null
-    this.value = ''
-    this.classList = { toggle() {} }
-  }
-  get textContent() { return this.text + this.children.map(child => child.textContent).join('') }
-  set textContent(value) { this.text = value }
-  get isConnected() { return this.tagName === 'body' || Boolean(this.parentElement?.isConnected) }
-  get firstElementChild() { return this.children[0] ?? null }
-  get nextElementSibling() {
-    return this.parentElement?.children[this.parentElement.children.indexOf(this) + 1] ?? null
-  }
-  getAttribute(name) { return this.attributes[name] ?? null }
-  setAttribute(name, value) { this.attributes[name] = value }
-  appendChild(child) { return this.insertBefore(child, null) }
-  insertBefore(child, before) {
-    child.parentElement = this
-    this.children.splice(before === null ? this.children.length : this.children.indexOf(before), 0, child)
-    return child
-  }
-  remove() {
-    this.parentElement?.children.splice(this.parentElement.children.indexOf(this), 1)
-    this.parentElement = null
-  }
-  contains(node) { return this === node || this.children.some(child => child.contains(node)) }
-  matches(selector) {
-    if (selector === 'details > summary') return this.tagName === 'summary' && this.parentElement?.tagName === 'details'
-    const match = /^([\w-]*)?(?:\[([\w-]+)(?:="([^"]*)")?\])?$/.exec(selector)
-    if (match === null || (match[1] && this.tagName !== match[1])) return false
-    if (!match[2]) return true
-    const value = match[2].startsWith('data-')
-      ? this.dataset[match[2].slice(5).replace(/-([a-z])/g, (_, letter) => letter.toUpperCase())]
-      : this.getAttribute(match[2])
-    return value !== null && value !== undefined && (match[3] === undefined || value === match[3])
-  }
-  querySelectorAll(selector) {
-    return this.children.flatMap(child => [
-      ...(selector.split(',').some(part => child.matches(part)) ? [child] : []),
-      ...child.querySelectorAll(selector),
-    ])
-  }
-  querySelector(selector) { return this.querySelectorAll(selector)[0] ?? null }
-  closest(selector) { return this.matches(selector) ? this : this.parentElement?.closest(selector) ?? null }
-  addEventListener() {}
-  removeEventListener() {}
-}
-
-async function inlineFixture({ language = 'en', existing = false, accessor = false, globals = false, rpc } = {}) {
-  const body = new Element('body')
-  const listeners = new Map()
-  const observers = new Set()
-  const roots = []
-  const document = {
-    body,
-    head: new Element('head'),
-    createElement: tag => new Element(tag),
-    querySelector: selector => body.querySelector(selector),
-    querySelectorAll: selector => body.querySelectorAll(selector),
-    addEventListener: (type, callback) => listeners.set(type, callback),
-    removeEventListener: type => listeners.delete(type),
-  }
+async function loadClient() {
   let definition
-  globalThis.window = { __ModuleLoader__: { load: value => { definition = value } } }
-  globalThis.document = document
-  globalThis.MutationObserver = class {
-    constructor(callback) { this.callback = callback }
-    observe() { observers.add(this) }
-    disconnect() { observers.delete(this) }
-  }
-  await import(`../client.js?fixture=${crypto.randomUUID()}`)
-  const React = {
-    Fragment: Symbol('Fragment'),
-    createElement(type, props, ...children) {
-      assert.notEqual(type, undefined, 'React received a component missing from the current primitives exports')
-      return { type, props: { ...props, children } }
-    },
-    useState: value => [typeof value === 'function' ? value() : value, () => {}],
-    useEffect() {},
-  }
-  // These are the actual names exported by Harness 0.2.1-rc.5. No wildcard Proxy.
-  const primitives = Object.fromEntries(['Button', 'Tooltip', 'IconPlusOutlineRegular', 'IconTrashOutlineRegular']
-    .map(name => [name, function Primitive() {}]))
-  const plugin = definition.factory(id => {
-    if (id === 'react') return React
-    if (id === 'react-dom/client') return { createRoot: point => {
-      const root = { point, render(element) { this.element = element }, unmount() {} }
-      roots.push(root)
-      return root
-    } }
-    if (id === '@deepseek-ai/dsh-client-ui-primitives') return primitives
-    throw new Error(`unexpected dependency: ${id}`)
-  })
-  const section = body.appendChild(new Element('div'))
-  section.appendChild(new Element('h2', language === 'zh' ? '模型' : 'Models'))
-  const list = section.appendChild(new Element('ul'))
-  const row = existing ? list.appendChild(new Element('li')) : section
-  if (existing) {
-    row.appendChild(new Element('span', 'Relay'))
-    row.appendChild(new Element('span', language === 'zh' ? '自定义' : 'Custom'))
-  }
-  const form = row.appendChild(new Element('div'))
-  let fields = form
-  if (existing) {
-    const details = form.appendChild(new Element('details'))
-    details.appendChild(new Element('summary', language === 'zh' ? '自定义设置' : 'Customized settings'))
-    fields = details.appendChild(new Element('div'))
-  }
-  for (const [label, value] of [
-    ['Provider ID', 'relay'], ['Display name', 'Relay'], ['Base URL', 'https://relay.example/v1'],
-    ['Model ID 1', 'alpha'], ['Display name 1', 'Alpha'],
-  ]) {
-    const input = fields.appendChild(new Element('input', '', { 'aria-label': label,
-      ...label === 'Provider ID' && !existing ? { placeholder: 'acme-gateway' } : {},
-    }))
-    input.value = value
-  }
-  const protocol = fields.appendChild(new Element('select', '', { 'aria-label': 'API protocol' }))
-  protocol.value = 'openai-completions'
-  const button = form.appendChild(new Element('button', existing
-    ? language === 'zh' ? '保存' : 'Apply'
-    : language === 'zh' ? '创建提供商' : 'Create provider'))
-  const model = { id: 'alpha', name: 'Alpha', input: ['text'], reasoningEfforts: { medium: 'medium' } }
-  const profile = { displayName: 'Relay', api: 'openai-completions', models: [model] }
-  const namespace = { ns: 'llm-pi-ai', revision: 1, user: { providers: { relay: profile } }, value: { providers: { relay: profile } } }
-  const mutations = []
-  const calls = []
-  const llm = {
-    caller: 'default',
-    listConfigurableProviders: async () => ({ ok: true, value: [{ provider: 'relay', displayName: 'Relay', settingsNs: 'llm-pi-ai', declared: true }] }),
-  }
-  const original = function (...args) { calls.push({ caller: this.caller, args }); return Promise.resolve({ ok: true, value: [{ id: 'native' }] }) }
-  if (accessor) Object.defineProperty(llm, 'discoverModels', {
-    configurable: true, enumerable: true,
-    get() { const receiver = this; return (...args) => original.apply(receiver, args) },
-  })
-  else llm.discoverModels = original
-  const originalDescriptor = Object.getOwnPropertyDescriptor(llm, 'discoverModels')
-  const remote = {
-    llm,
-    settings: {
-      describe: async () => ({ ok: true, value: { writable: true, namespaces: [namespace,
-        ...globals ? [{ ns: 'dsh-custom-provider-settings', revision: 2, value: { globalHeaders: {} } }] : [],
-      ] } }),
-      mutate: async (...args) => { mutations.push(args); return { ok: true, value: namespace } },
-    },
-    $on() { return () => {} },
-  }
-  const manager = plugin.__test.createInlineManager({ remote, connection: { rpc }, t: key => key })
-  const flush = () => new Promise(resolve => setImmediate(resolve))
-  return {
-    helpers: plugin.__test, remote, namespace, profile, mutations, calls, roots, manager, originalDescriptor,
-    flush,
-    async start() { this.dispose = manager.start(); await flush(); return this },
-    record() { return roots.find(root => root.element?.props.record)?.element.props.record },
-    submit() { listeners.get('click')({ target: button, preventDefault() {}, stopImmediatePropagation() {} }) },
-    detach() { form.remove(); for (const observer of [...observers]) observer.callback() },
-  }
-}
-
-test('renders the header controls with the actual modern primitive names', async () => {
-  const fixture = await inlineFixture()
-  const provider = { id: 'relay', userAgent: '', headers: [{ id: 'a', name: 'X-Test', value: 'one' }] }
-  assert.doesNotThrow(() => fixture.helpers.HeaderEditor({ provider, t: key => key, writable: true, busy: false, updateProvider() {} }))
-  assert.doesNotThrow(() => fixture.helpers.GlobalHeaderEditor({ initial: provider, t: key => key, writable: true, busy: false, save() {} }))
-})
-
-test('mounts and saves a new provider with the current Chinese create label', async () => {
-  const fixture = await inlineFixture({ language: 'zh' })
-  try {
-    await fixture.start()
-    const record = fixture.record()
-    assert.ok(record, 'current Chinese creation form should receive an inline editor')
-    record.draft.userAgent = 'draft/1.0'
-    record.dirty = true
-    fixture.submit()
-    await fixture.flush()
-    assert.equal(fixture.mutations.length, 0, 'wait for the original form to save successfully')
-    fixture.detach()
-    await fixture.flush()
-    assert.equal(fixture.mutations.length, 1)
-    assert.deepEqual(fixture.mutations[0][1][0], { op: 'set', path: ['providers', 'relay', 'headers'], value: { 'User-Agent': 'draft/1.0' } })
-  } finally { fixture.dispose?.() }
-})
-
-test('saving plugin headers preserves model capabilities changed in the native form', async () => {
-  const fixture = await inlineFixture({ existing: true })
-  try {
-    await fixture.start()
-    const record = fixture.record()
-    record.draft.userAgent = 'headers-only/1.0'
-    record.dirty = true
-    fixture.profile.models = [{ id: 'alpha', name: 'Changed natively', input: ['text', 'image'], reasoningEfforts: { high: 'native-high' }, contextWindow: 9000 }]
-    fixture.submit()
-    fixture.detach()
-    await fixture.flush()
-    const modelsOp = fixture.mutations[0][1].find(op => op.path.at(-1) === 'models')
-    assert.ok(modelsOp === undefined || JSON.stringify(modelsOp.value) === JSON.stringify(fixture.profile.models),
-      'a header edit must not overwrite native input or reasoning changes')
-  } finally { fixture.dispose?.() }
-})
-
-test('wraps getter-based Remote discovery, keeps the caller context, and restores the descriptor', async () => {
-  const fixture = await inlineFixture({ existing: true, accessor: true })
-  const nativeFetch = globalThis.fetch
-  const requests = []
-  globalThis.fetch = async (url, init) => {
-    requests.push({ url, ...JSON.parse(init.body) })
-    return new Response(JSON.stringify({ models: [{ id: 'draft-model' }] }))
-  }
-  try {
-    await fixture.start()
-    const caller = Object.assign(Object.create(fixture.remote.llm), { caller: 'models-page' })
-    await caller.discoverModels('llm-pi-ai', { provider: 'untouched' })
-    assert.equal(fixture.calls[0].caller, 'models-page')
-    fixture.record().draft.userAgent = 'unsaved/2.0'
-    const answer = await caller.discoverModels('llm-pi-ai', { provider: 'relay', baseURL: 'https://relay.example/v1', api: 'openai-completions' })
-    assert.deepEqual(answer, { ok: true, value: [{ id: 'draft-model' }] })
-    assert.equal(requests[0].headers['User-Agent'], 'unsaved/2.0')
-    assert.equal(fixture.calls.length, 1, 'draft headers must use the plugin discovery route')
-  } finally {
-    fixture.dispose?.()
-    globalThis.fetch = nativeFetch
-  }
-  assert.deepEqual(Object.getOwnPropertyDescriptor(fixture.remote.llm, 'discoverModels'), fixture.originalDescriptor)
-})
-
-test('desktop discovery uses the connection RPC for draft headers, clearing, cancellation, and failures', async () => {
-  const requests = []
-  let outcome = { ok: true, value: [{ id: 'ipc-model' }] }
-  const rpc = { call: async (...args) => { requests.push(args); return outcome } }
-  const fixture = await inlineFixture({ existing: true, accessor: true, rpc })
-  const nativeFetch = globalThis.fetch
-  globalThis.fetch = () => { assert.fail('desktop discovery must not use a relative HTTP URL') }
-  try {
-    await fixture.start()
-    const signal = new AbortController().signal
-    fixture.record().draft.userAgent = 'desktop/1.0'
-    const request = { provider: 'relay', api: 'openai-completions', baseURL: 'https://relay.example/v1', apiKey: 'test-key' }
-    assert.deepEqual(await fixture.remote.llm.discoverModels('llm-pi-ai', request, signal), outcome)
-    assert.deepEqual(requests[0], ['/api', 'customProviderSettings/discoverModels', { args: { request: {
-      ...request, headers: { 'User-Agent': 'desktop/1.0' },
-    } } }, signal])
-    fixture.record().draft.userAgent = ''
-    await fixture.remote.llm.discoverModels('llm-pi-ai', request)
-    assert.deepEqual(requests[1][2].args.request.headers, {}, 'clearing a draft must not restore saved local headers')
-    outcome = { ok: false, error: { code: 'model-discovery-failed', message: 'model discovery failed' } }
-    assert.deepEqual(await fixture.remote.llm.discoverModels('llm-pi-ai', request), outcome)
-    assert.equal(fixture.calls.length, 0)
-  } finally { fixture.dispose?.(); globalThis.fetch = nativeFetch }
-})
-
-test('plugin input and reasoning edits preserve each other and the native model fields', async () => {
-  const fixture = await inlineFixture()
-  const { helpers } = fixture
-  const provider = helpers.providerDrafts(fixture.namespace)[0]
-  const native = [{ id: 'alpha', input: ['text', 'image'], reasoningEfforts: { high: 'native-high' }, contextWindow: 9000 }]
-  const input = helpers.patchModel(provider, 'alpha', model => ({ ...model, inputMode: 'inherit' }))
-  assert.deepEqual(helpers.mergeModelSettings(native, input.models), [{ id: 'alpha', reasoningEfforts: { high: 'native-high' }, contextWindow: 9000 }])
-  const reasoning = helpers.patchModel(provider, 'alpha', model => ({ ...model, mode: 'custom', efforts: { off: null, high: 'plugin-high' } }))
-  assert.deepEqual(helpers.mergeModelSettings(native, reasoning.models), [{ ...native[0], reasoningEfforts: { off: null, high: 'plugin-high' } }])
-  const disabled = helpers.patchModel(reasoning, 'alpha', model => ({ ...model, mode: 'disabled' }))
-  assert.equal(helpers.mergeModelSettings(native, disabled.models)[0].reasoningEfforts, false)
-})
-
-test('global headers save and clear through the current settings mutation signature', async () => {
-  const fixture = await inlineFixture({ globals: true })
-  try {
-    await fixture.start()
-    const global = fixture.roots.find(root => root.element?.props.save)?.element.props
-    assert.ok(global)
-    await global.save({ userAgent: 'global/1.0', headers: [{ name: 'X-Global', value: 'yes' }] })
-    assert.deepEqual(fixture.mutations[0], ['dsh-custom-provider-settings', [{ op: 'set', path: ['globalHeaders'], value: { 'User-Agent': 'global/1.0', 'X-Global': 'yes' } }], 2])
-    await global.save({ userAgent: '', headers: [] })
-    assert.deepEqual(fixture.mutations[1][1], [{ op: 'unset', path: ['globalHeaders'] }])
-  } finally { fixture.dispose?.() }
-})
-
-test('removing an earlier native model keeps plugin edits attached to the remaining model', async () => {
-  const { helpers } = await inlineFixture()
-  const form = new Element('div')
-  const id = form.appendChild(new Element('input', '', { 'aria-label': 'Model ID 1' }))
-  id.value = 'beta'
-  const original = { id: 'relay', name: 'Relay', api: 'openai-completions', defaultEffort: '', models: [
-    helpers.modelState({ id: 'alpha', input: ['text'] }),
-    helpers.modelState({ id: 'beta', input: ['text'] }),
-  ] }
-  const edited = helpers.patchModel(original, 'beta', model => ({ ...model, inputMode: 'image' }))
-  const synced = helpers.syncFormProvider(edited, { kind: 'existing', entry: { provider: 'relay', displayName: 'Relay' }, form })
-  assert.equal(synced.models[0].id, 'beta')
-  assert.equal(synced.models[0].editedInput, true)
-  assert.equal(synced.models[0].inputMode, 'image')
-})
-
-test('registers the Web client and builds provider settings without touching secrets', async () => {
-  let definition
-  globalThis.window = {
-    __ModuleLoader__: {
-      load(value) { definition = value },
-    },
-  }
-  globalThis.document = {
-    head: { appendChild() {} },
-    createElement() { return { dataset: {}, textContent: '' } },
-  }
-
-  await import(`../client.js?test=${Date.now()}`)
+  globalThis.window = { __ModuleLoader__: { load(value) { definition = value } } }
+  await import(`../client.js?test=${crypto.randomUUID()}`)
   assert.equal(definition.id, 'dsh-custom-provider-settings')
-
   const React = {
     Fragment: Symbol('Fragment'),
-    createElement() {},
-    useCallback() {},
+    createElement(type, props, ...children) { return { type, props: { ...props, children } } },
     useEffect() {},
-    useRef() {},
-    useState() {},
+    useRef(value) { return { current: value } },
+    useState(value) { return [typeof value === 'function' ? value() : value, () => {}] },
   }
-  const primitives = new Proxy({}, { get: () => function Primitive() {} })
   const plugin = definition.factory((id) => {
     if (id === 'react') return React
-    if (id === 'react-dom/client') return { createRoot() {} }
-    if (id === '@deepseek-ai/dsh-client-ui-primitives') return primitives
     throw new Error(`unexpected dependency: ${id}`)
   })
-  const helpers = plugin.__test
-  assert.deepEqual(helpers.userAgentPresets, [
-    'claude-cli/2.1.161 (external, cli)',
-    'claude-cli/2.1.161',
-    'claude-code/1.0.0',
-    'claude-code/0.1.0',
-    'Kilo-Code/1.0',
-  ])
-  const drafts = helpers.providerDrafts({
-    revision: 4,
+  return plugin
+}
+
+function providerNamespace(overrides = {}) {
+  return {
+    ns: 'llm-pi-ai',
+    revision: 7,
     value: {
       providers: {
         relay: {
           displayName: 'Relay',
           api: 'openai-completions',
           reasoning: 'high',
-          models: [{ id: 'alpha', name: 'Alpha' }],
+          compat: { supportsDeveloperRole: false, thinkingFormat: 'deepseek' },
+          models: [{ id: 'alpha', name: 'Alpha', input: ['text', 'image'], reasoningEfforts: { high: 'high' } }],
         },
       },
     },
     user: {
       providers: {
         relay: {
-          apiKeyEnv: 'RELAY_API_KEY',
           headers: { 'User-Agent': 'relay/1.0', 'X-Tenant': 'demo' },
           compat: { supportsDeveloperRole: false },
-          models: [{ id: 'alpha', name: 'Alpha', contextWindow: 1000, input: ['text', 'image'] }],
+        },
+      },
+    },
+    ...overrides,
+  }
+}
+
+function flush() {
+  return new Promise(resolve => setImmediate(resolve))
+}
+
+test('registers into the DSH 0.3 Models slots with its locale and styles', async () => {
+  const plugin = await loadClient()
+  assert.deepEqual(plugin.inject, ['slots', 'locale', 'connection', 'remote', 'remote.llm', 'remote.settings'])
+  globalThis.document = {
+    createElement() { return { dataset: {}, textContent: '', remove() {} } },
+    head: { appendChild() {} },
+  }
+
+  const sessions = []
+  let localeRegistration
+  const settingsUpdates = []
+  const remote = {
+    llm: { discoverModels: async () => ({ ok: true, value: [] }) },
+    settings: { describe: async () => ({ ok: true, value: { writable: true, namespaces: [providerNamespace()] } }) },
+    $on(event, listener) {
+      settingsUpdates.push({ event, listener })
+      return () => {}
+    },
+  }
+  const ctx = {
+    slots: {
+      inject(name, callback) {
+        sessions.push(callback())
+      },
+      register(options, component) {
+        return { kind: 'registration', options, component }
+      },
+    },
+    locale: {
+      register(namespace, dictionaries) { localeRegistration = { namespace, dictionaries } },
+      bind(namespace) { return key => `${namespace}:${key}` },
+    },
+    remote,
+    connection: { rpc: { call: async () => ({ ok: true, value: [] }) } },
+    get(name) {
+      if (name === 'locale') return ctx.locale
+      if (name === 'remote') return remote
+      if (name === 'connection') return ctx.connection
+      if (name === 'slots') return ctx.slots
+      return undefined
+    },
+    effect(callback) {
+      const dispose = callback()
+      return () => { if (typeof dispose === 'function') dispose() }
+    },
+  }
+
+  assert.doesNotThrow(() => plugin.apply(ctx))
+  await flush()
+
+  assert.equal(sessions.length, 2)
+  assert.equal(sessions[0].options.name, 'settings.models.provider-card')
+  assert.equal(sessions[0].options.key, 'llm-pi-ai')
+  assert.equal(typeof sessions[0].component, 'function')
+  assert.equal(sessions[1].options.name, 'settings.models.footer')
+  assert.equal(sessions[1].options.id, 'dsh-custom-provider-settings.global-headers')
+  assert.equal(sessions[1].options.order, 100)
+  assert.equal(localeRegistration.namespace, 'settings.modelRequest')
+  assert.equal(typeof localeRegistration.dictionaries.zh.save, 'string')
+  assert.equal(typeof localeRegistration.dictionaries.en.save, 'string')
+  assert.equal(settingsUpdates[0].event, 'settings/document-updated')
+
+  // Disposal is wired through ctx.effect and restores the discovery descriptor.
+  const descriptor = Object.getOwnPropertyDescriptor(remote.llm, 'discoverModels')
+  assert.equal(descriptor.get !== undefined, true)
+})
+
+test('reads editable provider extensions from the 0.3 settings view without copying models', async () => {
+  const plugin = await loadClient()
+  const { providerDraft } = plugin.__test
+  const draft = providerDraft(providerNamespace(), 'relay', { displayName: 'Relay UI' })
+  assert.equal(draft.id, 'relay')
+  assert.equal(draft.name, 'Relay UI')
+  assert.equal(draft.api, 'openai-completions')
+  assert.equal(draft.defaultEffort, 'high')
+  assert.equal(draft.systemRole, true)
+  assert.equal(draft.thinkingFormat, 'deepseek')
+  assert.equal(draft.userAgent, 'relay/1.0')
+  assert.deepEqual(draft.headers.map(({ name, value }) => ({ name, value })), [{ name: 'X-Tenant', value: 'demo' }])
+  assert.equal('models' in draft, false)
+
+  const userOverrides = providerNamespace({
+    user: {
+      providers: {
+        relay: {
+          headers: { 'User-Agent': 'relay/2.0' },
+          reasoning: 'low',
+          compat: { thinkingFormat: 'qwen', supportsDeveloperRole: true },
         },
       },
     },
   })
-  assert.equal(drafts.length, 1)
-  assert.equal(drafts[0].userAgent, 'relay/1.0')
-  assert.deepEqual(drafts[0].headers.map(({ name, value }) => ({ name, value })), [
-    { name: 'X-Tenant', value: 'demo' },
-  ])
-  assert.equal(drafts[0].defaultEffort, 'high')
-  assert.equal(drafts[0].systemRole, true)
-  assert.equal(drafts[0].models[0].inputMode, 'image')
-
-  const configured = {
-    ...drafts[0],
-    models: [{
-      ...drafts[0].models[0],
-      mode: 'custom',
-      efforts: { low: 'low', medium: 'medium', high: 'high' },
-      editedInput: true,
-      editedReasoning: true,
-    }],
-  }
-  assert.equal(helpers.validateProvider(configured), undefined)
-  assert.deepEqual(helpers.buildHeaders(configured), {
-    'User-Agent': 'relay/1.0',
-    'X-Tenant': 'demo',
-  })
-  assert.deepEqual(helpers.mergeModelSettings([{
-    id: 'alpha', name: 'Renamed by the original form', contextWindow: 2000,
-  }], configured.models), [{
-    id: 'alpha', name: 'Renamed by the original form', contextWindow: 2000, input: ['text', 'image'],
-    reasoningEfforts: { low: 'low', medium: 'medium', high: 'high' },
-  }])
-  assert.deepEqual(helpers.extensionOps(configured, {
-    models: [{ id: 'alpha', contextWindow: 2000 }],
-  }), [
-    {
-      op: 'set', path: ['providers', 'relay', 'headers'],
-      value: { 'User-Agent': 'relay/1.0', 'X-Tenant': 'demo' },
-    },
-    {
-      op: 'set', path: ['providers', 'relay', 'models'],
-      value: [{
-        id: 'alpha', contextWindow: 2000, input: ['text', 'image'],
-        reasoningEfforts: { low: 'low', medium: 'medium', high: 'high' },
-      }],
-    },
-    { op: 'set', path: ['providers', 'relay', 'reasoning'], value: 'high' },
-    { op: 'unset', path: ['providers', 'relay', 'compat', 'thinkingFormat'] },
-    { op: 'set', path: ['providers', 'relay', 'compat', 'supportsDeveloperRole'], value: false },
-  ])
-  assert.deepEqual(helpers.extensionOps({
-    ...configured,
-    api: 'openai-responses',
-    systemRole: false,
-  }, { models: [{ id: 'alpha', contextWindow: 2000 }] }).at(-1), {
-    op: 'unset', path: ['providers', 'relay', 'compat', 'supportsDeveloperRole'],
-  })
-
-  const duplicate = {
-    ...configured,
-    headers: [
-      { id: '1', name: 'X-Test', value: 'one' },
-      { id: '2', name: 'x-test', value: 'two' },
-    ],
-  }
-  assert.equal(helpers.validateProvider(duplicate).key, 'validationHeaderDuplicate')
-  assert.equal(helpers.validateProvider({
-    ...configured,
-    headers: [{ id: '1', name: 'user-agent', value: 'duplicate' }],
-  }).key, 'validationUserAgentDuplicate')
-  assert.deepEqual(helpers.mergeModelSettings([
-    { id: 'inherit' },
-    { id: 'text' },
-    { id: 'image' },
-  ], [
-    { ...helpers.modelState({ id: 'inherit' }), inputMode: 'inherit', editedInput: true },
-    { ...helpers.modelState({ id: 'text' }), inputMode: 'text', editedInput: true },
-    { ...helpers.modelState({ id: 'image' }), inputMode: 'image', editedInput: true },
-  ]), [
-    { id: 'inherit' },
-    { id: 'text', input: ['text'] },
-    { id: 'image', input: ['text', 'image'] },
-  ])
-  const globalDraft = helpers.globalHeaderDraft({
-    globalHeaders: { 'User-Agent': 'global/1.0', 'X-Client': 'all' },
-  })
-  assert.deepEqual(helpers.globalHeaderDraft({
-    globalHeaders: { 'User-Agent': 'global/1.0', 'X-Client': 'all' },
-  }), globalDraft)
-  assert.equal(globalDraft.userAgent, 'global/1.0')
-  assert.deepEqual(globalDraft.headers.map(({ name, value }) => ({ name, value })), [
-    { name: 'X-Client', value: 'all' },
-  ])
-  assert.deepEqual(helpers.buildGlobalHeaders(globalDraft), {
-    'User-Agent': 'global/1.0',
-    'X-Client': 'all',
-  })
-  const mixedCase = helpers.globalHeaderDraft({
-    globalHeaders: {
-      'user-agent': 'global/lower',
-      'User-Agent': 'global/upper',
-      'X-Client': 'first',
-      'x-client': 'last',
-    },
-  })
-  assert.equal(mixedCase.userAgent, 'global/upper')
-  assert.deepEqual(mixedCase.headers.map(({ name, value }) => ({ name, value })), [
-    { name: 'x-client', value: 'last' },
-  ])
-
-  const controls = {
-    input: [
-      { value: 'relay', getAttribute: name => name === 'aria-label' ? 'Provider ID' : null },
-      { value: 'Relay', getAttribute: name => name === 'aria-label' ? 'Display name' : null },
-    ],
-    modelInputs: [],
-    select: [
-      { value: 'openai-completions', getAttribute: name => name === 'aria-label' ? 'API protocol' : null },
-    ],
-  }
-  const listeners = new Map()
-  const form = {
-    addEventListener(type, listener) { listeners.set(type, listener) },
-    removeEventListener(type, listener) {
-      if (listeners.get(type) === listener) listeners.delete(type)
-    },
-    querySelectorAll(selector) {
-      if (selector === 'input') return controls.input
-      if (selector === 'input[aria-label]') return [...controls.input, ...controls.modelInputs]
-      if (selector === 'select') return controls.select
-      return []
-    },
-  }
-  let mutationCallback
-  let disconnected = false
-  globalThis.MutationObserver = class MutationObserver {
-    constructor(callback) { mutationCallback = callback }
-    observe(target, options) {
-      assert.equal(target, form)
-      assert.deepEqual(options, { childList: true, subtree: true })
-    }
-    disconnect() { disconnected = true }
-  }
-  const record = {
-    kind: 'new',
-    entry: { provider: '', displayName: '' },
-    form,
-    initial: {
-      id: '', name: '', api: '', defaultEffort: '', thinkingFormat: '',
-      userAgent: '', headers: [], models: [],
-    },
-  }
-  record.draft = record.initial
-  const syncedModels = []
-  const disposeSync = helpers.installFormSync(record, () => {
-    record.draft = helpers.syncFormProvider(record.draft, record)
-    syncedModels.push(record.draft.models.map(model => model.id))
-  })
-  assert.deepEqual(syncedModels, [[]])
-
-  controls.modelInputs.push(
-    { value: 'alpha', getAttribute: name => name === 'aria-label' ? 'Model ID 1' : null },
-    { value: 'Alpha', getAttribute: name => name === 'aria-label' ? 'Display name 1' : null },
-  )
-  mutationCallback()
-  assert.deepEqual(syncedModels, [[], ['alpha']])
-  mutationCallback()
-  assert.deepEqual(syncedModels, [[], ['alpha']])
-
-  controls.modelInputs[0].value = 'beta'
-  listeners.get('input')()
-  assert.deepEqual(syncedModels, [[], ['alpha'], ['beta']])
-  disposeSync()
-  assert.equal(disconnected, true)
-  assert.equal(listeners.size, 0)
+  const overridden = providerDraft(userOverrides, 'relay', { displayName: 'Relay' })
+  assert.equal(overridden.defaultEffort, 'low')
+  assert.equal(overridden.thinkingFormat, 'qwen')
+  assert.equal(overridden.systemRole, false)
+  assert.equal(overridden.userAgent, 'relay/2.0')
+  assert.deepEqual(overridden.headers, [])
 })
 
-test('plugin.apply safely loads when connection.api is undefined (Harness 0.1.5-rc remote architecture)', async () => {
-  let definition
-  globalThis.window = {
-    __ModuleLoader__: {
-      load(value) { definition = value },
-    },
-  }
-  globalThis.document = {
-    head: { appendChild() {} },
-    body: {},
-    createElement() { return { dataset: {}, textContent: '' } },
-    addEventListener() {},
-    removeEventListener() {},
-    querySelectorAll() { return [] },
-    querySelector() { return null },
-  }
-  globalThis.MutationObserver = class MockMutationObserver {
-    observe() {}
-    disconnect() {}
-  }
+test('persists only owned provider paths and leaves native model capabilities untouched', async () => {
+  const plugin = await loadClient()
+  const { providerDraft, extensionOps } = plugin.__test
+  const draft = providerDraft(providerNamespace(), 'relay', { displayName: 'Relay' })
+  assert.deepEqual(extensionOps(draft), [
+    { op: 'set', path: ['providers', 'relay', 'headers'], value: { 'User-Agent': 'relay/1.0', 'X-Tenant': 'demo' } },
+    { op: 'set', path: ['providers', 'relay', 'reasoning'], value: 'high' },
+    { op: 'set', path: ['providers', 'relay', 'compat', 'thinkingFormat'], value: 'deepseek' },
+    { op: 'set', path: ['providers', 'relay', 'compat', 'supportsDeveloperRole'], value: false },
+  ])
+  assert.equal(extensionOps(draft).some(op => op.path.includes('models')), false)
 
-  await import(`../client.js?test=${Date.now()}_apply`)
+  assert.deepEqual(extensionOps({
+    ...draft,
+    userAgent: '',
+    headers: [],
+    defaultEffort: '',
+    systemRole: false,
+    thinkingFormat: '',
+  }), [
+    { op: 'unset', path: ['providers', 'relay', 'headers'] },
+    { op: 'unset', path: ['providers', 'relay', 'reasoning'] },
+    { op: 'unset', path: ['providers', 'relay', 'compat', 'thinkingFormat'] },
+    { op: 'unset', path: ['providers', 'relay', 'compat', 'supportsDeveloperRole'] },
+  ])
 
-  const React = {
-    Fragment: Symbol('Fragment'),
-    createElement() {},
-    useCallback() {},
-    useEffect() {},
-    useRef() {},
-    useState() {},
-  }
-  const primitives = new Proxy({}, { get: () => function Primitive() {} })
-  const plugin = definition.factory((id) => {
-    if (id === 'react') return React
-    if (id === 'react-dom/client') return { createRoot() {} }
-    if (id === '@deepseek-ai/dsh-client-ui-primitives') return primitives
-    throw new Error(`unexpected dependency: ${id}`)
+  assert.deepEqual(extensionOps({ ...draft, api: 'openai-responses', systemRole: false, thinkingFormat: '' }).at(-1), {
+    op: 'unset', path: ['providers', 'relay', 'compat', 'supportsDeveloperRole'],
   })
+  assert.deepEqual(extensionOps({ ...draft, api: 'anthropic-messages' }).slice(2), [])
+})
 
-  assert.equal(typeof plugin.apply, 'function')
-  assert.deepEqual(plugin.inject, ['locale', 'connection', 'remote', 'remote.llm', 'remote.settings'])
+test('validates and builds case-insensitive header dictionaries', async () => {
+  const plugin = await loadClient()
+  const { headerState, globalHeaderDraft, validateHeaderDraft, buildHeaders, buildGlobalHeaders, globalOps } = plugin.__test
+  const state = headerState({
+    'user-agent': 'lower/1.0', 'User-Agent': 'upper/1.0', 'X-Client': 'first', 'x-client': 'last',
+  })
+  assert.equal(state.userAgent, 'upper/1.0')
+  assert.deepEqual(state.otherHeaders.map(({ name, value }) => ({ name, value })), [{ name: 'x-client', value: 'last' }])
 
-  const effects = []
-  const baseCtx = {
-    effect(fn) {
-      const disposer = fn()
-      effects.push(disposer)
-      return disposer
-    },
-    locale: {
-      register() {},
-      bind() { return key => key },
-    },
-    // In Harness 0.1.5-rc, connection exists but has NO .api property
-    connection: { isLoopback: true },
-    get(name) {
-      if (name === 'connection') return { isLoopback: true }
-      return undefined
-    },
-    // Cordis exposes remote namespaces as tracked child services (e.g. remote.settings)
-    remote: new Proxy({
-      $on() { return () => {} },
-    }, {
-      get(target, prop) {
-        if (typeof prop === 'string' && prop !== '$on') {
-          const fullKey = `remote.${prop}`
-          if (!plugin.inject.includes(fullKey)) {
-            throw new Error(`cannot get property "${fullKey}" without inject`)
-          }
+  const draft = globalHeaderDraft({ globalHeaders: { 'User-Agent': 'global/1.0', 'X-Client': 'all' } })
+  assert.deepEqual(buildGlobalHeaders(draft), { 'User-Agent': 'global/1.0', 'X-Client': 'all' })
+  assert.deepEqual(globalOps(draft), [{
+    op: 'set', path: ['globalHeaders'], value: { 'User-Agent': 'global/1.0', 'X-Client': 'all' },
+  }])
+  assert.deepEqual(globalOps({ userAgent: '', headers: [] }), [{ op: 'unset', path: ['globalHeaders'] }])
+
+  assert.equal(validateHeaderDraft({ userAgent: '', headers: [] }), undefined)
+  assert.equal(validateHeaderDraft({ userAgent: '', headers: [{ name: 'X-Test', value: 'ok' }] }), undefined)
+  assert.equal(validateHeaderDraft({ userAgent: 'a\nb', headers: [] }).key, 'validationHeaderValue')
+  assert.equal(validateHeaderDraft({ userAgent: '', headers: [{ name: 'Bad Header', value: 'x' }] }).key, 'validationHeaderName')
+  assert.equal(validateHeaderDraft({ userAgent: '', headers: [{ name: 'X-Test', value: 'x\r\ny' }] }).key, 'validationHeaderValue')
+  assert.equal(validateHeaderDraft({ userAgent: 'ua', headers: [{ name: 'user-agent', value: 'x' }] }).key, 'validationUserAgentDuplicate')
+  assert.equal(validateHeaderDraft({ userAgent: '', headers: [
+    { id: '1', name: 'X-Test', value: 'one' }, { id: '2', name: 'x-test', value: 'two' },
+  ] }).key, 'validationHeaderDuplicate')
+  assert.deepEqual(buildHeaders({ userAgent: 'ua', headers: [{ name: ' X-One ', value: '1' }] }), {
+    'User-Agent': 'ua', 'X-One': '1',
+  })
+})
+
+test('manager refreshes on pushed settings updates, writes with revisions, and retries conflicts', async () => {
+  const plugin = await loadClient()
+  const { createManager } = plugin.__test
+  const first = providerNamespace()
+  let next = first
+  let revision = 1
+  let mutationCalls = 0
+  let eventListener
+  const mutations = []
+  const remote = {
+    settings: {
+      describe: async () => ({ ok: true, value: { writable: true, namespaces: [{ ...next, revision }] } }),
+      mutate: async (ns, ops, expectedRevision) => {
+        mutationCalls += 1
+        mutations.push([ns, ops, expectedRevision])
+        if (mutationCalls === 1) {
+          revision = 2
+          return { ok: false, error: { code: 'settings/conflict', message: 'stale revision' } }
         }
-        if (prop === 'llm') return {
-          listConfigurableProviders: async () => ({ ok: true, value: [] }),
-          discoverModels: async () => ({ ok: true, value: [] }),
-        }
-        if (prop === 'settings') return {
-          describe: async () => ({ ok: true, value: { writable: true, namespaces: [] } }),
-          mutate: async () => ({ ok: true, value: {} }),
-        }
-        return target[prop]
+        assert.equal(expectedRevision, 2)
+        next = providerNamespace({
+          user: { providers: { relay: { headers: { 'X-New': 'yes' }, reasoning: 'low' } } },
+        })
+        revision = 3
+        return { ok: true, value: {} }
       },
-    }),
-  }
-
-  // Simulate Cordis proxy trap that enforces strict inject on ctx
-  const cordisCtx = new Proxy(baseCtx, {
-    get(target, prop) {
-      if (typeof prop === 'string' && !['effect', 'get', ...plugin.inject].includes(prop)) {
-        throw new Error(`cannot get property "${prop}" without inject`)
-      }
-      return target[prop]
     },
+    $on(event, listener) {
+      assert.equal(event, 'settings/document-updated')
+      eventListener = listener
+      return () => { eventListener = undefined }
+    },
+  }
+  const manager = createManager({ remote, connection: {} })
+  const stop = manager.start()
+  const initial = await manager.ensure()
+  assert.equal(initial.writable, true)
+  assert.equal(manager.current().namespaces[0].revision, 1)
+
+  let buildCalls = 0
+  await manager.update('llm-pi-ai', namespace => {
+    buildCalls += 1
+    return [{ op: 'set', path: ['providers', 'relay', 'headers'], value: { 'X-New': namespace.revision === 2 ? 'yes' : 'bad' } }]
+  })
+  assert.equal(mutationCalls, 2)
+  assert.equal(buildCalls, 2)
+  assert.equal(mutations[0][2], 1)
+  assert.equal(mutations[1][2], 2)
+  assert.equal(manager.current().namespaces[0].revision, 3)
+  assert.equal(manager.current().namespaces[0].user.providers.relay.headers['X-New'], 'yes')
+
+  // A later pushed invalidation refreshes the published view.
+  revision = 4
+  eventListener('llm-pi-ai', 4)
+  await flush()
+  assert.equal(manager.current().namespaces[0].revision, 4)
+
+  stop()
+  assert.equal(eventListener, undefined)
+  assert.equal(manager.current(), undefined)
+  assert.equal(manager.drafts.size, 0)
+})
+
+test('manager reports non-conflict failures without retrying them', async () => {
+  const plugin = await loadClient()
+  const { createManager } = plugin.__test
+  let calls = 0
+  const manager = createManager({
+    remote: {
+      settings: {
+        describe: async () => ({ ok: true, value: { writable: true, namespaces: [providerNamespace()] } }),
+        mutate: async () => {
+          calls += 1
+          return { ok: false, error: { code: 'settings/invalid', message: 'field refused' } }
+        },
+      },
+    },
+    connection: {},
+  })
+  await assert.rejects(manager.update('llm-pi-ai', () => []), /field refused/)
+  assert.equal(calls, 1)
+  const missing = createManager({
+    remote: { settings: { describe: async () => ({ ok: true, value: { writable: true, namespaces: [] } }) } },
+    connection: {},
+  })
+  await assert.rejects(missing.update('missing', () => []), /namespace "missing" is unavailable/)
+})
+
+test('tracks one discovery draft per provider and removes only its own registration', async () => {
+  const plugin = await loadClient()
+  const { createManager } = plugin.__test
+  const manager = createManager({ remote: {}, connection: {} })
+  const first = () => ({ 'User-Agent': 'first' })
+  const second = () => ({ 'User-Agent': 'second' })
+  const removeFirst = manager.registerDraft('relay', first)
+  manager.registerDraft('relay', second)
+  removeFirst()
+  assert.equal(manager.drafts.get('relay'), second)
+  manager.registerDraft('relay', first)()
+  assert.equal(manager.drafts.has('relay'), false)
+})
+
+test('unsaved provider draft headers travel through the custom Remote for model discovery', async () => {
+  const plugin = await loadClient()
+  const { installDiscoveryBridge } = plugin.__test
+  const originalCalls = []
+  const original = function (...args) {
+    originalCalls.push({ receiver: this, args })
+    return Promise.resolve({ ok: true, value: [{ id: 'native' }] })
+  }
+  const remote = { llm: { caller: 'native' } }
+  Object.defineProperty(remote.llm, 'discoverModels', {
+    configurable: true, enumerable: true,
+    get() { const receiver = this; return (...args) => original.apply(receiver, args) },
+  })
+  const originalDescriptor = Object.getOwnPropertyDescriptor(remote.llm, 'discoverModels')
+  const drafts = new Map([['relay', () => ({ 'User-Agent': 'draft/2.0', 'X-Route': 'relay' })]])
+  const rpcCalls = []
+  const connection = { rpc: { call: async (...args) => {
+    rpcCalls.push(args)
+    return { ok: true, value: [{ id: 'draft-model' }] }
+  } } }
+  const stop = installDiscoveryBridge({ remote, connection, drafts })
+  const signal = new AbortController().signal
+  const request = { provider: 'relay', baseURL: 'https://relay.example/v1', api: 'openai-completions', apiKey: 'test-key' }
+  const result = await remote.llm.discoverModels('llm-pi-ai', request, signal)
+  assert.deepEqual(result, { ok: true, value: [{ id: 'draft-model' }] })
+  assert.deepEqual(rpcCalls[0], ['/api', 'customProviderSettings/discoverModels', { args: { request: {
+    ...request, headers: { 'User-Agent': 'draft/2.0', 'X-Route': 'relay' },
+  } } }, signal])
+  assert.equal(originalCalls.length, 0)
+
+  // A provider without an active extension keeps the native implementation and receiver.
+  const caller = Object.assign(Object.create(remote.llm), { caller: 'models-page' })
+  assert.deepEqual(await caller.discoverModels('llm-pi-ai', { provider: 'untouched' }), {
+    ok: true, value: [{ id: 'native' }],
+  })
+  assert.equal(originalCalls[0].receiver, caller)
+  assert.equal(originalCalls[0].args.length, 2)
+  assert.deepEqual(await remote.llm.discoverModels('other-adapter', { provider: 'relay' }), {
+    ok: true, value: [{ id: 'native' }],
   })
 
-  // MUST NOT throw 'cannot get property "remote.settings" without inject'
-  assert.doesNotThrow(() => {
-    plugin.apply(cordisCtx)
-  })
+  // Clearing the provider draft sends an empty local header set; the Host
+  // bridge removes the saved local extras while keeping defaults and secrets.
+  drafts.set('relay', () => ({}))
+  await remote.llm.discoverModels('llm-pi-ai', { provider: 'relay' })
+  assert.deepEqual(rpcCalls[1][2].args.request.headers, {})
 
-  // Clean up all effects
-  for (const disposer of effects) {
-    if (typeof disposer === 'function') disposer()
+  stop()
+  assert.deepEqual(Object.getOwnPropertyDescriptor(remote.llm, 'discoverModels'), originalDescriptor)
+})
+
+test('discovery hides RPC failures and supports the browser route as a fallback', async () => {
+  const plugin = await loadClient()
+  const { installDiscoveryBridge } = plugin.__test
+  const remote = { llm: { discoverModels: async () => ({ ok: true, value: [] }) } }
+  const drafts = new Map([['relay', () => ({ 'User-Agent': 'draft/1.0' })]])
+  let stop = installDiscoveryBridge({
+    remote,
+    connection: { rpc: { call: async () => { throw new Error('upstream secret detail') } } },
+    drafts,
+  })
+  assert.deepEqual(await remote.llm.discoverModels('llm-pi-ai', { provider: 'relay' }), {
+    ok: false, error: { code: 'model-discovery-failed', message: 'upstream secret detail' },
+  })
+  stop()
+
+  const nativeFetch = globalThis.fetch
+  const requests = []
+  globalThis.fetch = async (url, init) => {
+    requests.push({ url, init })
+    return new Response(JSON.stringify({ models: [{ id: 'http-model' }] }), {
+      status: 200, headers: { 'content-type': 'application/json' },
+    })
+  }
+  try {
+    stop = installDiscoveryBridge({ remote, connection: {}, drafts })
+    const signal = new AbortController().signal
+    const answer = await remote.llm.discoverModels('llm-pi-ai', { provider: 'relay', baseURL: 'https://relay.example/v1' }, signal)
+    assert.deepEqual(answer, { ok: true, value: [{ id: 'http-model' }] })
+    assert.equal(requests[0].url, '/dsh-custom-provider-settings/discover-models')
+    assert.equal(requests[0].init.method, 'POST')
+    assert.equal(requests[0].init.signal, signal)
+    assert.deepEqual(JSON.parse(requests[0].init.body), {
+      provider: 'relay', baseURL: 'https://relay.example/v1', headers: { 'User-Agent': 'draft/1.0' },
+    })
+  } finally {
+    stop()
+    globalThis.fetch = nativeFetch
   }
 })

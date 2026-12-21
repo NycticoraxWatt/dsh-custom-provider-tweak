@@ -167,8 +167,12 @@ class DraftModelDiscovery extends TypertRemoteService {
   constructor(ctx) {
     super(ctx, 'customProviderSettings')
     // Apply the public @Remote metadata in plain JavaScript, without a build step.
+    // DSH 0.3 takes a TC39 decorator context here: the initializer marks this
+    // instance's prototype, which remoteMethods() and the Gateway both read.
     Remote(this.discoverModels, {
-      name: 'discoverModels', private: false, static: false,
+      private: false,
+      static: false,
+      name: 'discoverModels',
       addInitializer: initialize => initialize.call(this),
     })
   }
