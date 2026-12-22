@@ -60,14 +60,38 @@ test('provider enrichment fills missing context, output, input, and thinking lev
   const snapshot = JSON.stringify(input)
   const { models, filled } = enrichProviderModels(input)
   assert.equal(JSON.stringify(input), snapshot, 'caller models must not be mutated')
-  assert.equal(filled.length, 1)
+  assert.equal(filled.length, 2)
   assert.deepEqual(filled[0], { id: 'z-ai/glm-5.3-flash', name: 'GLM-5.3 Flash', fields: ['name', 'contextWindow', 'maxTokens', 'input', 'reasoningEfforts'] })
   assert.deepEqual(models[0], {
     id: 'z-ai/glm-5.3-flash', name: 'GLM-5.3 Flash', contextWindow: 1_048_576, maxTokens: 131_072,
     input: ['text', 'image'], reasoningEfforts: { low: 'low', high: 'high', max: 'max' },
   })
   assert.deepEqual(models[1], {
-    id: 'minimaxai/minimax-m3.1-flash', contextWindow: 42, maxTokens: 7, input: ['text'], reasoningEfforts: false, name: 'My name',
+    id: 'minimaxai/minimax-m3.1-flash', contextWindow: 42, maxTokens: 7, input: ['text'], reasoningEfforts: {
+      low: 'low', medium: 'medium', high: 'high', xhigh: 'xhigh', max: 'max',
+    }, name: 'My name',
   })
   assert.deepEqual(models[2], { id: 'unknown-model', contextWindow: 10 })
+})
+
+test('new rows with native false default get reasoning levels; an intentional off after saved levels is preserved', () => {
+  const newlyAdded = enrichProviderModels([{ id: 'deepseek-v4.1-flash', reasoningEfforts: false }])
+  assert.deepEqual(newlyAdded.filled[0].fields, ['name', 'contextWindow', 'maxTokens', 'input', 'reasoningEfforts'])
+  assert.deepEqual(newlyAdded.models[0].reasoningEfforts, { off: null, low: 'low', high: 'high', max: 'max' })
+
+  const previousModels = [{ id: 'deepseek-v4.1-flash', reasoningEfforts: { low: 'low', high: 'high', max: 'max' } }]
+  for (const reasoningEfforts of [undefined, false, null]) {
+    const row = { id: 'deepseek-v4.1-flash', name: 'DeepSeek V4.1 Flash', contextWindow: 1000000, maxTokens: 384000, input: ['text', 'image'] }
+    if (reasoningEfforts !== undefined) row.reasoningEfforts = reasoningEfforts
+    const kept = enrichProviderModels([row], { previousModels })
+    assert.deepEqual(kept.filled, [])
+    assert.equal(Object.hasOwn(kept.models[0], 'reasoningEfforts'), reasoningEfforts !== undefined)
+  }
+
+  // A legacy row that never had levels is filled, including its saved false.
+  const legacy = enrichProviderModels([{ id: 'deepseek-v4.1-flash', reasoningEfforts: false }], {
+    previousModels: [{ id: 'deepseek-v4.1-flash', reasoningEfforts: false }],
+  })
+  assert.equal(legacy.filled.length, 1)
+  assert.equal(legacy.models[0].reasoningEfforts.high, 'high')
 })

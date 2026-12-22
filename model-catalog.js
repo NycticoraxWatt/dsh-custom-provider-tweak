@@ -53,17 +53,35 @@ export function enrichDiscoveredModels(models) {
 
 function missingEfforts(value) {
   if (value === undefined || value === null) return true
-  if (value === false) return false
+  // DSH's model editor uses `false` as "the reasoning switch is off", and an
+  // absent value as the same state for new rows. Both are missing for a known
+  // reasoning model; an intentional off is detected against the saved profile.
+  if (value === false) return true
   return typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length === 0
 }
 
+function hasEnabledEfforts(model) {
+  const value = model?.reasoningEfforts
+  return value !== null && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length > 0
+}
+
 /**
- * Fill missing model parameters from the built-in table. Existing user values
- * (including explicit false/off choices) are preserved. Used by the native
- * provider Save/Create bridge before the settings write is sent.
+ * Fill missing model parameters from the built-in table. Existing non-empty
+ * user values are preserved. Used by the native provider Save/Create bridge
+ * before the settings write is sent.
+ *
+ * `previousModels` is the provider's saved model list before this edit. A
+ * known reasoning model whose previously saved levels were enabled and are now
+ * cleared is an intentional switch-off and stays off. A newly added row (or a
+ * legacy row that never had levels) is filled, including when the native draft
+ * materializes `reasoningEfforts: false`.
  */
-export function enrichProviderModels(models) {
+export function enrichProviderModels(models, { previousModels = [] } = {}) {
   if (!Array.isArray(models)) return { models, filled: [] }
+  const previousById = new Map()
+  for (const previous of Array.isArray(previousModels) ? previousModels : []) {
+    if (previous !== null && typeof previous === 'object' && typeof previous.id === 'string') previousById.set(previous.id, previous)
+  }
   const filled = []
   const output = models.map((model) => {
     if (model === null || typeof model !== 'object' || typeof model.id !== 'string') return model
@@ -87,7 +105,7 @@ export function enrichProviderModels(models) {
       next.input = [...meta.input]
       fields.push('input')
     }
-    if (missingEfforts(next.reasoningEfforts)) {
+    if (missingEfforts(next.reasoningEfforts) && !hasEnabledEfforts(previousById.get(model.id))) {
       if (meta.reasoning === false) {
         next.reasoningEfforts = false
         fields.push('reasoningEfforts')

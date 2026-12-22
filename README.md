@@ -33,19 +33,19 @@ DSH `0.3.0-rc.4` 的模型编辑器已经原生支持每个模型的输入模态
 
 ### 方式一：Release 的 TGZ 包（推荐）
 
-从 [本仓库 Releases](https://github.com/NycticoraxWatt/dsh-custom-provider-tweak/releases/latest) 下载 `dsh-custom-provider-tweak-0.13.0.tgz`。
+从 [本仓库 Releases](https://github.com/NycticoraxWatt/dsh-custom-provider-tweak/releases/latest) 下载 `dsh-custom-provider-tweak-0.13.1.tgz`。
 
 桌面端使用程序自带的 CLI（路径按实际安装位置替换）：
 
 ```powershell
 $desktopCli = 'C:\Program Files\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd'
-& $desktopCli plugin --profile desktop add (Resolve-Path .\dsh-custom-provider-tweak-0.13.0.tgz).Path
+& $desktopCli plugin --profile desktop add (Resolve-Path .\dsh-custom-provider-tweak-0.13.1.tgz).Path
 ```
 
 网页端 CLI：
 
 ```powershell
-npx --yes -p @deepseek-ai/dsh@0.3.0-rc.4 dsh plugin --profile web add (Resolve-Path .\dsh-custom-provider-tweak-0.13.0.tgz).Path
+npx --yes -p @deepseek-ai/dsh@0.3.0-rc.4 dsh plugin --profile web add (Resolve-Path .\dsh-custom-provider-tweak-0.13.1.tgz).Path
 ```
 
 ### 方式二：从 GitHub 源码安装
@@ -67,7 +67,7 @@ npm ci
 npm test
 New-Item -ItemType Directory -Force .\dist | Out-Null
 npm pack --pack-destination .\dist
-& $desktopCli plugin --profile desktop add (Resolve-Path .\dist\dsh-custom-provider-tweak-0.13.0.tgz).Path
+& $desktopCli plugin --profile desktop add (Resolve-Path .\dist\dsh-custom-provider-tweak-0.13.1.tgz).Path
 ```
 
 重新打包同版本测试时请换一个新文件名或先卸载旧包，避免包管理器沿用同路径缓存。
@@ -108,7 +108,7 @@ RPM 限制按提供方路由生效，不会改变模型能力或请求内容；�
 原生模型编辑器仍然可以手动设置所有参数。当填写或通过“获取可用模型”选择一个内置表已知的模型（例如 `z-ai/glm-5.3-flash`、`moonshotai/kimi-k3.1-pro`、`minimaxai/minimax-m3.1-flash`、`stepfun-ai/step-5-preview`、`qwen/qwen4-35b-a3b`）时：
 
 - 点击原生“保存/创建提供商”会自动补全缺失的 `name`、`contextWindow`、`maxTokens`、`input`（DSH 仅支持 `text`/`image`）和 `reasoningEfforts`，并弹出补全摘要。
-- 只补空字段；你已经填写的值、`reasoningEfforts: false` 等明确选择会保留。
+- 只补空字段；你已经填写的非空值会保留。已知且支持思考的模型在新行、旧版遗留的 `reasoningEfforts: false` 或字段为空时会自动开启思考等级；如果该模型之前已保存了思考等级、本次编辑又把开关关闭，则视为明确关闭并保持关闭。
 - 模型发现会先补全响应未披露的上下文、最大输出和输入模态，再交给原生选择器。
 
 内置表由 `model-catalog.json` 随包提供，不需要联网获取；数据来源与许可见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
@@ -183,7 +183,7 @@ API 密钥和其他秘密仍由 Harness 的原生凭据字段管理，不要写�
 
 ## 验证
 
-- 针对 DSH `0.3.0-rc.4` 解析出的依赖（Cordis `4.2.1`、`dsh-typert-protocol 0.3.0-rc.4`、Schemastery `3.20.1`），47 项自动测试通过，覆盖 Host 配置验证、请求头注入、编辑与创建草稿发现、原生保存桥接、RPM 滚动窗口/自动学习/响应观察、已知模型补全、设置写入与冲突重试、描述符恢复等。
+- 针对 DSH `0.3.0-rc.4` 解析出的依赖（Cordis `4.2.1`、`dsh-typert-protocol 0.3.0-rc.4`、Schemastery `3.20.1`），49 项自动测试通过，覆盖 Host 配置验证、请求头注入、编辑与创建草稿发现、原生保存桥接、RPM 滚动窗口/自动学习/响应观察、已知模型补全、明确关闭思考等级的保留、设置写入与冲突重试、描述符恢复等。
 - 使用 DSH `0.3.0-rc.4` 自带 CLI 创建隔离的 `web` profile 并链接开发包，在真实页面中验证浅色/深色主题：折叠行不显示插件区域，编辑与创建表单内显示；颜色、圆角、输入框和按钮与原生控件一致。
 - 实机验证：编辑时只改插件字段，原生“保存”成功写入并回显；同时修改原生显示名称与插件字段，一次保存同时生效并保留 `models`；非法请求头阻止原生保存；原生“取消”不写入插件草稿；创建自定义提供方时填写的请求头、默认等级、`thinkingFormat` 和 `supportsDeveloperRole` 随原生“创建提供商”一起保存并回显。
 - 本地模拟 `/v1/models` 验证创建表单中的“获取可用模型”经 `customProviderTweak/discoverModels` 发出，实际收到未保存的 `User-Agent: new-draft/1.0`、`X-New: new-value` 和已保存的全局请求头；编辑表单的发现请求也携带未保存草稿。

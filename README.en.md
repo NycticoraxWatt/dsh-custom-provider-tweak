@@ -2,7 +2,7 @@
 
 A community fork of [supersealwqas/dsh-custom-provider-settings](https://github.com/supersealwqas/dsh-custom-provider-settings) (MIT), adapted for **DeepSeek Harness `0.3.0-rc.4`** and maintained at [NycticoraxWatt/dsh-custom-provider-tweak](https://github.com/NycticoraxWatt/dsh-custom-provider-tweak). The repository uses `tweak` to distinguish it from upstream. From 0.13.0 the package name, plugin name, Cordis settings namespace, Remote namespace, and discovery route are all `dsh-custom-provider-tweak`.
 
-Version **0.13.0** is distributed from GitHub and a GitHub Release TGZ. **This fork is not published on npm.** Since 0.13.0 the package name, plugin name, Cordis settings namespace, Remote namespace, and discovery route are all `dsh-custom-provider-tweak` (the Remote namespace is `customProviderTweak`). Uninstall the 0.12 package before installing this version.
+Version **0.13.1** is distributed from GitHub and a GitHub Release TGZ. **This fork is not published on npm.** Since 0.13.0 the package name, plugin name, Cordis settings namespace, Remote namespace, and discovery route are all `dsh-custom-provider-tweak` (the Remote namespace is `customProviderTweak`). Uninstall the 0.12 package before installing this version.
 
 > Compatibility baseline: DSH `0.3.0-rc.4`. If you still run DSH `0.2.2`, use upstream `0.10.0` instead.
 
@@ -33,19 +33,19 @@ Fully quit the target DeepSeek Harness instance first, install into the matching
 
 ### Option 1: Release TGZ (recommended)
 
-Download `dsh-custom-provider-tweak-0.13.0.tgz` from [this repository's Releases](https://github.com/NycticoraxWatt/dsh-custom-provider-tweak/releases/latest).
+Download `dsh-custom-provider-tweak-0.13.1.tgz` from [this repository's Releases](https://github.com/NycticoraxWatt/dsh-custom-provider-tweak/releases/latest).
 
 For Desktop, use the CLI bundled with the application (adjust the path if installed elsewhere):
 
 ```powershell
 $desktopCli = 'C:\Program Files\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd'
-& $desktopCli plugin --profile desktop add (Resolve-Path .\dsh-custom-provider-tweak-0.13.0.tgz).Path
+& $desktopCli plugin --profile desktop add (Resolve-Path .\dsh-custom-provider-tweak-0.13.1.tgz).Path
 ```
 
 For Web with the CLI:
 
 ```powershell
-npx --yes -p @deepseek-ai/dsh@0.3.0-rc.4 dsh plugin --profile web add (Resolve-Path .\dsh-custom-provider-tweak-0.13.0.tgz).Path
+npx --yes -p @deepseek-ai/dsh@0.3.0-rc.4 dsh plugin --profile web add (Resolve-Path .\dsh-custom-provider-tweak-0.13.1.tgz).Path
 ```
 
 ### Option 2: Install from GitHub source
@@ -65,7 +65,7 @@ npm ci
 npm test
 New-Item -ItemType Directory -Force .\dist | Out-Null
 npm pack --pack-destination .\dist
-& $desktopCli plugin --profile desktop add (Resolve-Path .\dist\dsh-custom-provider-tweak-0.13.0.tgz).Path
+& $desktopCli plugin --profile desktop add (Resolve-Path .\dist\dsh-custom-provider-tweak-0.13.1.tgz).Path
 ```
 
 When testing a rebuilt package at the same version, use a fresh filename or uninstall the previous package first so the package manager does not reuse its cached tarball.
@@ -101,7 +101,7 @@ The provider editor/creation form exposes **RPM limit** under **Request headers 
 
 ### Known-model parameter auto-fill
 
-The native editor still allows manual configuration. When a known model (for example `z-ai/glm-5.3-flash`, `moonshotai/kimi-k3.1-pro`, `minimaxai/minimax-m3.1-flash`, `stepfun-ai/step-5-preview`, `qwen/qwen4-35b-a3b`) is entered or adopted from discovery, clicking the native **Save/Create provider** fills missing `name`, `contextWindow`, `maxTokens`, `input`, and `reasoningEfforts` and shows a summary toast. Explicit user values (including `reasoningEfforts: false`) are kept. The catalog ships in `model-catalog.json`; attribution is in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+The native editor still allows manual configuration. When a known model (for example `z-ai/glm-5.3-flash`, `moonshotai/kimi-k3.1-pro`, `minimaxai/minimax-m3.1-flash`, `stepfun-ai/step-5-preview`, `qwen/qwen4-35b-a3b`) is entered or adopted from discovery, clicking the native **Save/Create provider** fills missing `name`, `contextWindow`, `maxTokens`, `input`, and `reasoningEfforts` and shows a summary toast. Non-empty user values are kept. Known reasoning models are auto-enabled for new rows and legacy rows whose `reasoningEfforts` is `false` or absent; if the same model previously had saved levels and this edit turns its switch off, that intentional off is preserved. The catalog ships in `model-catalog.json`; attribution is in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## Stored configuration
 
@@ -173,7 +173,7 @@ The `User-Agent` field offers these presets and also accepts arbitrary free-form
 
 ## Verification
 
-- 47 automated tests pass against the dependencies resolved for DSH `0.3.0-rc.4` (Cordis `4.2.1`, `dsh-typert-protocol 0.3.0-rc.4`, Schemastery `3.20.1`). They cover Host config validation, request-header injection, edit/create draft discovery, native-save bridging, RPM rolling-window/auto-learning/fetch observation, known-model enrichment, revision-aware writes and conflict retry, descriptor restoration, and cleanup.
+- 49 automated tests pass against the dependencies resolved for DSH `0.3.0-rc.4` (Cordis `4.2.1`, `dsh-typert-protocol 0.3.0-rc.4`, Schemastery `3.20.1`). They cover Host config validation, request-header injection, edit/create draft discovery, native-save bridging, RPM rolling-window/auto-learning/fetch observation, known-model enrichment, preservation of an intentional reasoning switch-off, revision-aware writes and conflict retry, descriptor restoration, and cleanup.
 - An isolated `web` profile created with DSH `0.3.0-rc.4`'s own CLI and linked to the development package was checked in real light and dark pages: collapsed rows show no plugin area; the extension appears inside edit and create forms with native matching colors, radii, inputs, and buttons.
 - Live checks covered: an extension-only edit saved and restored by native Save; a combined native display-name and extension edit saved together while preserving `models`; an invalid header blocked native Save; native Cancel discarded drafts; creating a custom provider saved headers, default level, `thinkingFormat`, and `supportsDeveloperRole` with the native Create button and restored them on reopen.
 - A local mock `/v1/models` endpoint confirmed that creation-form discovery went through `customProviderTweak/discoverModels` and received the unsaved `User-Agent: new-draft/1.0`, `X-New: new-value`, and the saved global header. Edit-form discovery also used its unsaved draft.

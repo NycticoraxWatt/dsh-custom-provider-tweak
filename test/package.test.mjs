@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises'
 test('declares support for DSH 0.3.0-rc.4 and keeps the redistributable package contents', async () => {
   const manifest = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
   assert.equal(manifest.name, 'dsh-custom-provider-tweak')
-  assert.equal(manifest.version, '0.13.0')
+  assert.equal(manifest.version, '0.13.1')
   assert.equal(manifest.license, 'MIT')
   assert.equal(manifest.engines.dsh, '^0.3.0-rc.4')
   assert.equal(manifest.engines.node, '^24.22.3 || >=26.13.1')

@@ -1206,7 +1206,11 @@ window.__ModuleLoader__.load({
           }
         }
         if (!providerId || !Array.isArray(models)) return { ops, filled: [] }
-        const result = await callRemote('enrichModels', { providerId, models })
+        const savedProvider = objectOf(objectOf(findNamespace(view, PI_AI_NAMESPACE)?.value).providers)[providerId]
+        const previousModels = Array.isArray(savedProvider?.models) ? savedProvider.models : undefined
+        const result = await callRemote('enrichModels', {
+          providerId, models, ...(previousModels === undefined ? {} : { previousModels }),
+        })
         if (!result || !Array.isArray(result.models)) return { ops, filled: [] }
         const nextOps = ops.map((op) => {
           if (shape === 'provider' && op.op === 'set' && op.path?.length === 2

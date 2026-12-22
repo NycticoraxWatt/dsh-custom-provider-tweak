@@ -490,6 +490,36 @@ test('native provider writes flush the extension draft and restore the mutate de
   assert.deepEqual(Object.getOwnPropertyDescriptor(remote.settings, 'mutate'), originalDescriptor)
 })
 
+test('model enrichment sends the saved model list so an intentional reasoning switch-off is distinguishable', async () => {
+  const plugin = await loadClient()
+  const { createManager } = plugin.__test
+  const rpcCalls = []
+  const remote = {
+    settings: { describe: async () => ({ ok: true, value: { writable: true, namespaces: [providerNamespace()] } }) },
+    $on() { return () => {} },
+  }
+  const connection = { rpc: { call: async (...args) => {
+    rpcCalls.push(args)
+    return { ok: true, value: { models: [{ id: 'deepseek-v4.1-flash', reasoningEfforts: { low: 'low' } }], filled: [{ id: 'deepseek-v4.1-flash', fields: ['reasoningEfforts'] }] } }
+  } } }
+  const manager = createManager({ remote, connection })
+  const stop = manager.start()
+  try {
+    await manager.ensure()
+    const models = [{ id: 'deepseek-v4.1-flash', reasoningEfforts: false }]
+    const result = await manager.enrichProviderOps([{ op: 'set', path: ['providers', 'relay', 'models'], value: models }])
+    assert.equal(rpcCalls.length, 1)
+    assert.equal(rpcCalls[0][1], 'customProviderTweak/enrichModels')
+    assert.equal(rpcCalls[0][2].args.providerId, 'relay')
+    assert.deepEqual(rpcCalls[0][2].args.models, models)
+    assert.deepEqual(rpcCalls[0][2].args.previousModels, [{ id: 'alpha', name: 'Alpha', input: ['text', 'image'], reasoningEfforts: { high: 'high' } }])
+    assert.deepEqual(result.ops[0].value, [{ id: 'deepseek-v4.1-flash', reasoningEfforts: { low: 'low' } }])
+    assert.equal(result.filled.length, 1)
+  } finally {
+    stop()
+  }
+})
+
 test('extension-only edit saves after native Save closes the editor; failed creation does not', async () => {
   const plugin = await loadClient()
   const { createManager, providerDraft } = plugin.__test

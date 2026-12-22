@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.13.1 - 2026-12-22
+
+- Fix known reasoning models not being auto-enabled when the native draft stores `reasoningEfforts: false` or clears the field. New rows and legacy rows without levels now receive the built-in thinking-level map (for example `deepseek-v4.1-flash`).
+- Distinguish an intentional switch-off by comparing with the previously saved model list: a known model that already had saved levels and is cleared in this edit stays off. The previous-model context is passed through the `enrichModels` Remote.
+- Add regression coverage for false defaults, new rows, legacy false rows, intentional off, and client previous-model RPC context (49 tests total).
+
 ## 0.13.0 - 2026-12-22
 
 - Rename package, plugin, Cordis settings namespace, Remote namespace, and discovery route to `dsh-custom-provider-tweak` / `customProviderTweak`; old 0.12 namespace configuration is not migrated automatically.

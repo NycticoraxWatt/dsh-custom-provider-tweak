@@ -1,6 +1,6 @@
 {
   "name": "dsh-custom-provider-tweak",
-  "version": "0.13.0",
+  "version": "0.13.1",
   "description": "DeepSeek Harness 0.3.0-rc.4 custom provider tweaks: request headers, per-provider RPM limiting, and known-model parameter auto-fill",
   "keywords": [
     "deepseek-harness",

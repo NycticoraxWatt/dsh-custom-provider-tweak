@@ -206,12 +206,15 @@ class DraftModelDiscovery extends TypertRemoteService {
     return discoverWithDraftHeaders(this.ctx, request, signal)
   }
 
-  async enrichModels(providerId, models) {
+  async enrichModels(providerId, models, previousModels) {
     stringField(providerId, 'providerId')
     if (!Array.isArray(models) || models.length > 500) {
       throw new RequestError('models must be an array of at most 500 entries')
     }
-    return enrichProviderModels(models)
+    if (previousModels !== undefined && (!Array.isArray(previousModels) || previousModels.length > 500)) {
+      throw new RequestError('previousModels must be an array of at most 500 entries')
+    }
+    return enrichProviderModels(models, { previousModels })
   }
 
   async getRpmStatus(providerId) {
