@@ -15,6 +15,7 @@ async function loadClient() {
   }
   const plugin = definition.factory((id) => {
     if (id === 'react') return React
+    if (id === 'react-dom/client') return { createRoot: () => ({ render() {}, unmount() {} }) }
     throw new Error(`unexpected dependency: ${id}`)
   })
   return plugin
@@ -55,8 +56,21 @@ test('registers into the DSH 0.3 Models slots with its locale and styles', async
   const plugin = await loadClient()
   assert.deepEqual(plugin.inject, ['slots', 'locale', 'connection', 'remote', 'remote.llm', 'remote.settings'])
   globalThis.document = {
+    body: {
+      appendChild() {},
+      querySelectorAll() { return [] },
+      addEventListener() {},
+      removeEventListener() {},
+    },
     createElement() { return { dataset: {}, textContent: '', remove() {} } },
     head: { appendChild() {} },
+    querySelectorAll() { return [] },
+    addEventListener() {},
+    removeEventListener() {},
+  }
+  globalThis.MutationObserver = class {
+    observe() {}
+    disconnect() {}
   }
 
   const sessions = []
@@ -64,7 +78,10 @@ test('registers into the DSH 0.3 Models slots with its locale and styles', async
   const settingsUpdates = []
   const remote = {
     llm: { discoverModels: async () => ({ ok: true, value: [] }) },
-    settings: { describe: async () => ({ ok: true, value: { writable: true, namespaces: [providerNamespace()] } }) },
+    settings: {
+      describe: async () => ({ ok: true, value: { writable: true, namespaces: [providerNamespace()] } }),
+      mutate: async () => ({ ok: true, value: {} }),
+    },
     $on(event, listener) {
       settingsUpdates.push({ event, listener })
       return () => {}
@@ -404,4 +421,132 @@ test('discovery hides RPC failures and supports the browser route as a fallback'
     stop()
     globalThis.fetch = nativeFetch
   }
+})
+
+test('creation draft headers reach the custom Remote when native discovery omits the provider id', async () => {
+  const plugin = await loadClient()
+  const { installDiscoveryBridge, NEW_DRAFT_KEY } = plugin.__test
+  const remote = { llm: { discoverModels: async () => ({ ok: true, value: [] }) } }
+  const drafts = new Map([[NEW_DRAFT_KEY, () => ({ 'User-Agent': 'brand-new/1.0', 'X-New': 'yes' })]])
+  const rpcCalls = []
+  const stop = installDiscoveryBridge({
+    remote,
+    connection: { rpc: { call: async (...args) => { rpcCalls.push(args); return { ok: true, value: [{ id: 'draft' }] } } } },
+    drafts,
+  })
+  try {
+    const answer = await remote.llm.discoverModels('llm-pi-ai', {
+      baseURL: 'https://new.example/v1', api: 'openai-completions', apiKey: 'test-key',
+    })
+    assert.deepEqual(answer, { ok: true, value: [{ id: 'draft' }] })
+    assert.deepEqual(rpcCalls[0][2].args.request, {
+      provider: '', baseURL: 'https://new.example/v1', api: 'openai-completions', apiKey: 'test-key',
+      headers: { 'User-Agent': 'brand-new/1.0', 'X-New': 'yes' },
+    })
+  } finally {
+    stop()
+  }
+})
+
+test('native provider writes flush the extension draft and restore the mutate descriptor', async () => {
+  const plugin = await loadClient()
+  const { createManager, providerDraft, extensionOps } = plugin.__test
+  const calls = []
+  const remote = {
+    settings: {
+      describe: async () => ({ ok: true, value: { writable: true, namespaces: [providerNamespace()] } }),
+      mutate: async (ns, ops, revision) => { calls.push([ns, ops, revision]); return { ok: true, value: {} } },
+    },
+    $on() { return () => {} },
+  }
+  const originalDescriptor = Object.getOwnPropertyDescriptor(remote.settings, 'mutate')
+  const manager = createManager({ remote, connection: {} })
+  const stop = manager.start()
+  try {
+    await manager.ensure()
+    const draft = {
+      ...providerDraft(providerNamespace(), 'relay'),
+      userAgent: 'draft/2.0',
+      headers: [{ id: '1', name: 'X-Draft', value: 'yes' }],
+      defaultEffort: 'low',
+      thinkingFormat: 'qwen',
+      systemRole: true,
+    }
+    const pending = manager.armNativeSave({
+      editorRoot: { isConnected: true }, providerId: 'relay', draft, kind: 'edit', submitButton: {},
+    })
+    const nativeOps = [{ op: 'set', path: ['providers', 'relay', 'displayName'], value: 'Renamed' }]
+    const response = await remote.settings.mutate('llm-pi-ai', nativeOps, 7)
+    assert.deepEqual(response, { ok: true, value: {} })
+    assert.equal(calls.length, 2)
+    assert.deepEqual(calls[0][1], nativeOps)
+    assert.deepEqual(calls[1][1], extensionOps({ ...draft, id: 'relay' }))
+    assert.equal(calls[1][2], 7)
+    assert.equal(pending.handled, true)
+    assert.equal(manager.pendingEntries().length, 0)
+  } finally {
+    stop()
+  }
+  assert.deepEqual(Object.getOwnPropertyDescriptor(remote.settings, 'mutate'), originalDescriptor)
+})
+
+test('extension-only edit saves after native Save closes the editor; failed creation does not', async () => {
+  const plugin = await loadClient()
+  const { createManager, providerDraft } = plugin.__test
+  const calls = []
+  const remote = {
+    settings: {
+      describe: async () => ({ ok: true, value: { writable: true, namespaces: [providerNamespace()] } }),
+      mutate: async (ns, ops, revision) => { calls.push([ns, ops, revision]); return { ok: true, value: {} } },
+    },
+    $on() { return () => {} },
+  }
+  const manager = createManager({ remote, connection: {} })
+  const stop = manager.start()
+  try {
+    await manager.ensure()
+    const draft = {
+      ...providerDraft(providerNamespace(), 'relay'),
+      userAgent: 'extension-only/1.0', headers: [],
+    }
+    const editorRoot = {}
+    manager.armNativeSave({ editorRoot, providerId: 'relay', draft, kind: 'edit', submitButton: {} })
+    manager.completeNativeSave(editorRoot)
+    await new Promise(resolve => setTimeout(resolve, 0))
+    assert.equal(calls.length, 1)
+    assert.deepEqual(calls[0][1], [
+      { op: 'set', path: ['providers', 'relay', 'headers'], value: { 'User-Agent': 'extension-only/1.0' } },
+      { op: 'set', path: ['providers', 'relay', 'reasoning'], value: 'high' },
+      { op: 'set', path: ['providers', 'relay', 'compat', 'thinkingFormat'], value: 'deepseek' },
+      { op: 'set', path: ['providers', 'relay', 'compat', 'supportsDeveloperRole'], value: false },
+    ])
+
+    const createRoot = {}
+    manager.armNativeSave({
+      editorRoot: createRoot, providerId: 'brand-new', draft: { ...draft, headers: [] }, kind: 'create', submitButton: {},
+    })
+    manager.completeNativeSave(createRoot)
+    await new Promise(resolve => setTimeout(resolve, 0))
+    assert.equal(calls.length, 1, 'a create that never wrote the provider must not get extension-only fields')
+  } finally {
+    stop()
+  }
+})
+
+test('recognises the native protocol select and renders only an invisible provider anchor', async () => {
+  const plugin = await loadClient()
+  const { readNativeApi, findNativeProtocolSelect, ProviderExtension } = plugin.__test
+  const protocol = {
+    value: 'openai-responses',
+    options: ['openai-completions', 'openai-responses', 'anthropic-messages', 'google-generative-ai'].map(value => ({ value })),
+  }
+  const unrelated = { value: 'gpt-4', options: [{ value: 'gpt-4' }] }
+  const root = { querySelectorAll: () => [unrelated, protocol] }
+  assert.equal(findNativeProtocolSelect(root), protocol)
+  assert.equal(readNativeApi(root), 'openai-responses')
+  const anchor = ProviderExtension({ provider: { provider: 'relay', declared: true } })
+  assert.equal(anchor.type, 'span')
+  assert.equal(anchor.props.hidden, true)
+  assert.equal(anchor.props['data-dsh-mrs-anchor'], 'relay')
+  assert.equal(anchor.props['data-dsh-mrs-declared'], 'true')
 })

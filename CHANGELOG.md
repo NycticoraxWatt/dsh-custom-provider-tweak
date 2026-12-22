@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.12.0 - 2026-12-22
+
+- Show provider headers and compatibility settings only inside the native edit/create form; collapsed provider rows look unchanged.
+- Support configuring headers, default reasoning level, thinking format, and system-role compatibility during custom provider creation.
+- Save extension fields with the native Save/Create button; Cancel discards drafts and invalid headers block native save.
+- Apply the creation form's unsaved local headers to "Fetch available models" and adapt the compatibility controls when the native API protocol changes.
+- Restyle both the provider section and global header card with DSH theme tokens for matching light/dark depth, radii, inputs, and buttons.
+
 ## 0.11.0 - 2026-12-22
 
 Community adaptation for DeepSeek Harness `0.3.0-rc.4`.

@@ -2,20 +2,22 @@
 
 A community fork of [supersealwqas/dsh-custom-provider-settings](https://github.com/supersealwqas/dsh-custom-provider-settings) (MIT), adapted for **DeepSeek Harness `0.3.0-rc.4`** and maintained at [NycticoraxWatt/dsh-custom-provider-tweak](https://github.com/NycticoraxWatt/dsh-custom-provider-tweak). The repository uses `tweak` to distinguish it from upstream; the npm package name, plugin name, and configuration namespace remain `dsh-custom-provider-settings` so existing profile configuration keeps working.
 
-Version **0.11.0** is distributed from GitHub and a GitHub Release TGZ. **This fork is not published on npm.** The same-named npm package is upstream `0.10.0`, which targets DSH `0.2.2` and is not this adaptation.
+Version **0.12.0** is distributed from GitHub and a GitHub Release TGZ. **This fork is not published on npm.** The same-named npm package is upstream `0.10.0`, which targets DSH `0.2.2` and is not this adaptation.
 
 > Compatibility baseline: DSH `0.3.0-rc.4`. If you still run DSH `0.2.2`, use upstream `0.10.0` instead.
 
 ## Features
 
 - A **Global model request headers** card at the bottom of Settings → Models. It supports `User-Agent` presets and arbitrary extra headers; clearing the values restores Harness defaults.
-- A collapsible **Request headers & compatibility** area on every saved custom provider card:
+- A collapsible **Request headers & compatibility** area inside the native provider form when editing a custom provider or creating one through **Custom model API**:
   - Provider-local `User-Agent` and other request headers. Local names override global names.
   - Provider default reasoning level.
   - Reasoning wire format (`thinkingFormat`) for `openai-completions`.
   - Sending system prompts in the `system` role through the native `compat.supportsDeveloperRole: false` setting.
-- **Fetch available models** uses the provider's unsaved local header draft for that request. Saved global headers are also applied. Discovery goes through the plugin's own Host Remote, so neither Desktop nor Web needs a separate local HTTP service.
+- Extension fields are saved together with the provider by the native **Save** or **Create provider** button; there is no second save button. The native **Cancel** discards these drafts. Collapsed provider rows look the same as they do without the plugin.
+- **Fetch available models** uses the current edit/create form's unsaved local header draft for that request. Saved global headers are also applied. Discovery goes through the plugin's own Host Remote, so neither Desktop nor Web needs a separate local HTTP service.
 - Writes are path-addressed and only touch the fields owned by this plugin. They do not rebuild or overwrite `models`, model capabilities, key references, or other native fields.
+- Styling uses DSH design tokens (`--dsw-radius-*`, `--dsw-alias-settings-card-*`, native button/input/border/text tokens) and supports both light and dark themes.
 
 ### Native model controls replace the duplicate editor
 
@@ -27,19 +29,19 @@ Fully quit the target DeepSeek Harness instance first, install into the matching
 
 ### Option 1: Release TGZ (recommended)
 
-Download `dsh-custom-provider-settings-0.11.0.tgz` from [this repository's Releases](https://github.com/NycticoraxWatt/dsh-custom-provider-tweak/releases/latest).
+Download `dsh-custom-provider-settings-0.12.0.tgz` from [this repository's Releases](https://github.com/NycticoraxWatt/dsh-custom-provider-tweak/releases/latest).
 
 For Desktop, use the CLI bundled with the application (adjust the path if installed elsewhere):
 
 ```powershell
 $desktopCli = 'C:\Program Files\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd'
-& $desktopCli plugin --profile desktop add (Resolve-Path .\dsh-custom-provider-settings-0.11.0.tgz).Path
+& $desktopCli plugin --profile desktop add (Resolve-Path .\dsh-custom-provider-settings-0.12.0.tgz).Path
 ```
 
 For Web with the CLI:
 
 ```powershell
-npx --yes -p @deepseek-ai/dsh@0.3.0-rc.4 dsh plugin --profile web add (Resolve-Path .\dsh-custom-provider-settings-0.11.0.tgz).Path
+npx --yes -p @deepseek-ai/dsh@0.3.0-rc.4 dsh plugin --profile web add (Resolve-Path .\dsh-custom-provider-settings-0.12.0.tgz).Path
 ```
 
 ### Option 2: Install from GitHub source
@@ -59,7 +61,7 @@ npm ci
 npm test
 New-Item -ItemType Directory -Force .\dist | Out-Null
 npm pack --pack-destination .\dist
-& $desktopCli plugin --profile desktop add (Resolve-Path .\dist\dsh-custom-provider-settings-0.11.0.tgz).Path
+& $desktopCli plugin --profile desktop add (Resolve-Path .\dist\dsh-custom-provider-settings-0.12.0.tgz).Path
 ```
 
 When testing a rebuilt package at the same version, use a fresh filename or uninstall the previous package first so the package manager does not reuse its cached tarball.
@@ -74,20 +76,16 @@ When testing a rebuilt package at the same version, use a fresh filename or unin
 
 1. Open **Settings → Models**.
 2. The **Global model request headers** card is at the bottom of the page. Edit it and click that card's own **Save**.
-3. Find a provider tagged **Custom**, expand **Request headers & compatibility**, and set its request headers, default reasoning level, reasoning format, or system-role compatibility. Click **that area's own Save**. It is a separate write from the native provider editor's Save; you do not need to press both together.
-4. To edit image input or per-model reasoning levels, click the native **Edit**, expand the model row, use the native input-type and reasoning-level controls, and click the native **Save**.
-5. Start a new conversation and select the model.
+3. Click **Edit** on a provider tagged **Custom**, or open **Add model provider → Custom model API** to create one. **Request headers & compatibility** appears inside the native form only while that editor or creation form is open; collapsed provider rows show no plugin area.
+4. Set request headers, default reasoning level, reasoning format, or system-role compatibility, then click the native **Save** or **Create provider** button at the bottom of the form. Plugin and native fields commit together. The native **Cancel** discards both.
+5. To edit image input or per-model reasoning levels, expand a native model row and use its input-type and reasoning-level controls; the same native Save button commits them.
+6. Start a new conversation and select the model.
 
-### Create the provider first when using draft headers for discovery
+### Configure headers while creating a provider
 
-DSH `0.3.0-rc.4` dispatches the provider extension slot on saved provider cards and catalog drafts. The hand-declared custom-API creation card has no such slot before its first save. To bootstrap one:
+The **Custom model API** creation form shows **Request headers & compatibility** between its model list and action footer. You can enter local headers and click **Fetch available models** immediately: that discovery request carries the unsaved headers and the saved global headers. Selecting models and clicking the native **Create provider** button saves the provider profile and plugin fields together; there is no need to create first and edit afterwards. Changing the API protocol updates the available reasoning-format and system-role controls in place.
 
-1. Click **Add model provider → Custom model API**, enter at least one model manually, and create the provider.
-2. Click **Edit** on that provider and expand **Request headers & compatibility**. Enter local request headers. **Do not press the extension's Save yet** to test draft behavior.
-3. Click the native model list's **Fetch available models**. The request carries the current unsaved local header draft and the saved global headers.
-4. Select discovered models and save the native provider. The header draft can then be persisted separately with the extension's **Save**.
-
-Global headers affect every model provider route. Local overrides and the extension area appear only for saved, hand-declared providers tagged **Custom**.
+Global headers affect every model provider route. Local overrides, default reasoning level, and compatibility settings appear only in the edit/create form of saved, hand-declared providers tagged **Custom**.
 
 ## Stored configuration
 
@@ -140,8 +138,9 @@ The `User-Agent` field offers these presets and also accepts arbitrary free-form
 ## Differences from upstream 0.10.0
 
 - `engines.dsh` is `^0.3.0-rc.4`; `engines.node` is `^24.22.3 || >=26.13.1`. DSH peer dependencies are Cordis `~4.2.1` and `dsh-typert-protocol ^0.3.0-rc.4`.
-- The client now registers the official `settings.models.provider-card` slot (keyed by the `llm-pi-ai` adapter namespace) and `settings.models.footer`. DOM scraping, label matching, and the page's second React root are gone.
-- The client no longer imports `react-dom/client` or UI primitives. There is no `MutationObserver` or `createRoot`.
+- Global headers continue to use the official `settings.models.footer` slot. `settings.models.provider-card` is only an invisible provider anchor. DSH `0.3.0-rc.4` has no extension slot inside its provider editor or creation form, so this adaptation uses `MutationObserver` to mount a separate React root inside the native form only while it is open, and unmounts it on close. Collapsed rows remain visually identical to an installation without the plugin.
+- The native Save/Create action is bridged through `remote.settings.mutate` so plugin fields are committed alongside native fields. When only plugin fields changed, they are written after the native Save successfully closes the editor. Native validation failures and Cancel do not save plugin drafts.
+- Styling now uses DSH theme tokens throughout; hard-coded foreground colors that were unreadable in dark mode are gone, and card radii/depth follow native provider cards.
 - The Host draft-discovery Remote was updated to the `0.3` TC39 decorator context. Its actual network path was verified against a running `0.3.0-rc.4` Host.
 - Only headers, `reasoning`, `compat.thinkingFormat`, and `compat.supportsDeveloperRole` are written. The plugin never writes `models`.
 - Model input types and per-model `reasoningEfforts` belong to the native DSH editor; the duplicate upstream UI was removed.
@@ -149,9 +148,10 @@ The `User-Agent` field offers these presets and also accepts arbitrary free-form
 
 ## Verification
 
-- 31 automated tests pass against the dependencies resolved for DSH `0.3.0-rc.4` (Cordis `4.2.1`, `dsh-typert-protocol 0.3.0-rc.4`, Schemastery `3.20.1`). They cover Host config validation, request-header injection, draft discovery, client slot registration, revision-aware writes and conflict retry, and discovery-wrapper disposal.
-- An isolated `web` profile created with DSH `0.3.0-rc.4`'s own CLI installed the TGZ. Live-page checks covered plugin loading, global-header save/persistence, provider extension save with native `models` preserved, values after refresh, and coexistence of the native editor and extension.
-- A local mock `/v1/models` endpoint confirmed that discovery hit `customProviderSettings/discoverModels` and received the unsaved `User-Agent: unsaved-discovery/9.9`, `X-Relay: unsaved-value`, and saved global `X-Global`.
+- 35 automated tests pass against the dependencies resolved for DSH `0.3.0-rc.4` (Cordis `4.2.1`, `dsh-typert-protocol 0.3.0-rc.4`, Schemastery `3.20.1`). They cover Host config validation, request-header injection, edit/create draft discovery, native-save bridging, revision-aware writes and conflict retry, descriptor restoration, and cleanup.
+- An isolated `web` profile created with DSH `0.3.0-rc.4`'s own CLI and linked to the development package was checked in real light and dark pages: collapsed rows show no plugin area; the extension appears inside edit and create forms with native matching colors, radii, inputs, and buttons.
+- Live checks covered: an extension-only edit saved and restored by native Save; a combined native display-name and extension edit saved together while preserving `models`; an invalid header blocked native Save; native Cancel discarded drafts; creating a custom provider saved headers, default level, `thinkingFormat`, and `supportsDeveloperRole` with the native Create button and restored them on reopen.
+- A local mock `/v1/models` endpoint confirmed that creation-form discovery went through `customProviderSettings/discoverModels` and received the unsaved `User-Agent: new-draft/1.0`, `X-New: new-value`, and the saved global header. Edit-form discovery also used its unsaved draft.
 - The real desktop GUI was not restarted as part of automation. Desktop and Web share the Web client packages and Host Remote contract targeted by this adaptation. Back up the desktop profile before installing if desired.
 
 ## License and attribution

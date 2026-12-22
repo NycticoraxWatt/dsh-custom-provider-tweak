@@ -1,7 +1,7 @@
 {
   "name": "dsh-custom-provider-settings",
-  "version": "0.11.0",
-  "description": "DeepSeek Harness 0.3.0-rc.4 community adaptation: global and per-provider model request headers, provider reasoning defaults, and reasoning wire compatibility",
+  "version": "0.12.0",
+  "description": "DeepSeek Harness 0.3.0-rc.4 community adaptation: global and per-provider model request headers, provider reasoning defaults, and reasoning wire compatibility, integrated into the native provider editor",
   "keywords": [
     "deepseek-harness",
     "dsh",

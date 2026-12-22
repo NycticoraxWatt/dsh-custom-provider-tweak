@@ -7,6 +7,7 @@ window.__ModuleLoader__.load({
 
     const React = require('react')
     const { createElement: h, useEffect, useRef, useState } = React
+    const { createRoot } = require('react-dom/client')
 
     const SETTINGS_NAMESPACE = 'dsh-custom-provider-settings'
     const PI_AI_NAMESPACE = 'llm-pi-ai'
@@ -14,6 +15,10 @@ window.__ModuleLoader__.load({
     const DISCOVERY_PATH = '/dsh-custom-provider-settings/discover-models'
     const PROVIDER_KEY = 'llm-pi-ai'
     const FOOTER_ID = 'dsh-custom-provider-settings.global-headers'
+    const NEW_DRAFT_KEY = '@new'
+    const SUBMIT_LABELS = new Set([
+      '保存', '应用', 'Apply', 'Save', '创建提供商', '创建提供方', 'Create provider', 'Create Provider',
+    ])
 
     const LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']
     const THINKING_FORMATS = [
@@ -45,7 +50,7 @@ window.__ModuleLoader__.load({
       addHeader: '添加请求头',
       removeHeader: '删除请求头',
       providerSection: '请求头与兼容设置',
-      providerSectionDesc: '请求头、默认思考等级与 OpenAI 协议兼容项；修改后请单独保存。模型的输入模态和思考等级请在原生模型控件中编辑。',
+      providerSectionDesc: '请求头、默认思考等级与 OpenAI 协议兼容项，将随供应商配置一起保存。模型的输入模态和思考等级请在原生模型控件中编辑。',
       globalHeaders: '全局模型请求头',
       globalHeadersDesc: '应用于所有模型 API 请求；自定义提供方的同名局部请求头优先。不填写时使用 Harness 默认值。',
       defaultEffort: '默认思考等级',
@@ -74,7 +79,7 @@ window.__ModuleLoader__.load({
       addHeader: 'Add header',
       removeHeader: 'Remove header',
       providerSection: 'Request headers & compatibility',
-      providerSectionDesc: 'Request headers, default reasoning level, and OpenAI protocol compatibility. Save these separately. Edit model modalities and reasoning levels with the native model controls.',
+      providerSectionDesc: 'Request headers, default reasoning level, and OpenAI protocol compatibility are saved together with the provider. Edit model modalities and reasoning levels with the native model controls.',
       globalHeaders: 'Global model request headers',
       globalHeadersDesc: 'Applied to every model API request; matching custom-provider headers take precedence. Leave empty to use Harness defaults.',
       defaultEffort: 'Default reasoning level',
@@ -244,6 +249,56 @@ window.__ModuleLoader__.load({
         : { op: 'set', path: ['globalHeaders'], value: headers }]
     }
 
+    function classTokens(element) {
+      if (element === null || element === undefined) return []
+      if (element.classList !== undefined && element.classList !== null) return [...element.classList]
+      return String(element.className ?? '').split(/\s+/).filter(Boolean)
+    }
+
+    function hasClassSuffix(element, suffix) {
+      const ending = `_${suffix}`
+      return classTokens(element).some(token => token.endsWith(ending))
+    }
+
+    function directChildWithClass(root, suffix) {
+      for (const child of root?.children ?? []) {
+        if (hasClassSuffix(child, suffix)) return child
+      }
+      return undefined
+    }
+
+    function findEditorRoot(node) {
+      let current = node
+      while (current !== null && current !== undefined) {
+        if (current.nodeType === 1 && hasClassSuffix(current, 'editor')) return current
+        current = current.parentElement
+      }
+      return undefined
+    }
+
+    const PROTOCOL_VALUES = ['openai-completions', 'openai-responses', 'anthropic-messages', 'google-generative-ai']
+
+    function findNativeProtocolSelect(root) {
+      if (root === null || root === undefined || typeof root.querySelectorAll !== 'function') return undefined
+      return [...root.querySelectorAll('select')].find((select) => {
+        const values = [...(select.options ?? [])].map(option => option.value)
+        return PROTOCOL_VALUES.every(value => values.includes(value))
+      })
+    }
+
+    function readNativeApi(root) {
+      const select = findNativeProtocolSelect(root)
+      return typeof select?.value === 'string' && select.value.length > 0 ? select.value : undefined
+    }
+
+    function emptyProviderDraft(api = '') {
+      return {
+        id: '', name: '', api,
+        defaultEffort: '', thinkingFormat: '', systemRole: false,
+        userAgent: '', headers: [],
+      }
+    }
+
     function UserAgentField({ value, t, disabled, onValueChange }) {
       const [preset, setPreset] = useState('')
       const choosePreset = event => {
@@ -282,7 +337,7 @@ window.__ModuleLoader__.load({
         h('div', { className: 'dsh-mrs-subhead' },
           h('span', null, t('otherHeaders')),
           h('button', {
-            type: 'button', className: 'dsh-mrs-button', disabled,
+            type: 'button', className: 'dsh-mrs-add-button', disabled,
             onClick: () => updateHeaders([
               ...value.headers,
               { id: newHeaderId(), name: '', value: '' },
@@ -328,110 +383,110 @@ window.__ModuleLoader__.load({
       return view
     }
 
-    function ProviderExtensionEditor({ providerInfo, savedDraft, writable, manager, t }) {
-      const [draft, setDraft] = useState(savedDraft)
+    function ProviderExtensionEditor({ mode = 'edit', providerId, editorRoot, manager, t }) {
+      const view = useManagerView(manager)
+      const creating = mode === 'create' || typeof providerId !== 'string' || providerId.length === 0
+      const key = creating ? NEW_DRAFT_KEY : providerId
+      const namespace = findNamespace(view, PI_AI_NAMESPACE)
+      const savedDraft = creating
+        ? emptyProviderDraft(readNativeApi(editorRoot) ?? 'openai-completions')
+        : namespace === undefined ? undefined : providerDraft(namespace, providerId)
+      const [draft, setDraft] = useState(() => creating
+        ? emptyProviderDraft(readNativeApi(editorRoot) ?? 'openai-completions')
+        : savedDraft ?? emptyProviderDraft())
+      const [api, setApi] = useState(() => readNativeApi(editorRoot)
+        ?? (creating ? 'openai-completions' : savedDraft?.api ?? ''))
+      const [open, setOpen] = useState(true)
       const [dirty, setDirty] = useState(false)
-      const [busy, setBusy] = useState(false)
-      const [failure, setFailure] = useState('')
-      const [notice, setNotice] = useState('')
-      const savedSignature = JSON.stringify(savedDraft)
       const latest = useRef(draft)
       latest.current = draft
-      const providerId = providerInfo.provider
+      const savedSignature = creating || savedDraft === undefined ? '' : JSON.stringify(savedDraft)
 
       useEffect(() => {
-        if (!dirty) setDraft(savedDraft)
-      }, [savedSignature, dirty])
+        if (!creating && !dirty && savedDraft !== undefined) setDraft(savedDraft)
+      }, [savedSignature, dirty, creating])
 
-      useEffect(() => manager.registerDraft(providerId, () => buildHeaders(latest.current)), [manager, providerId])
+      useEffect(() => manager.registerDraft(key, () => buildHeaders(latest.current)), [manager, key])
+      useEffect(() => manager.registerEditor(key, () => latest.current), [manager, key])
+
+      useEffect(() => {
+        const root = editorRoot
+        if (root === null || root === undefined) return undefined
+        const read = () => {
+          const next = readNativeApi(root)
+          if (next !== undefined) setApi(next)
+        }
+        read()
+        root.addEventListener('change', read, true)
+        root.addEventListener('input', read, true)
+        return () => {
+          root.removeEventListener('change', read, true)
+          root.removeEventListener('input', read, true)
+        }
+      }, [editorRoot])
 
       const update = next => {
+        latest.current = next
         setDraft(next)
         setDirty(true)
-        setFailure('')
-        setNotice('')
       }
       const validation = validateHeaderDraft(draft)
       const detail = validationDetail(validation, t)
-      const disabled = !writable || busy
+      const disabled = view?.writable !== true
 
-      const save = async () => {
-        if (validation !== undefined) return
-        setBusy(true)
-        setFailure('')
-        setNotice('')
-        try {
-          // Read the current draft at write time: it may have changed while the
-          // settings document was being read.
-          await manager.update(PI_AI_NAMESPACE, () => extensionOps(latest.current))
-          setDirty(false)
-          setNotice(t('saved'))
-        } catch (error) {
-          setFailure(`${t('saveFailed')}: ${messageOf(error)}`)
-        } finally {
-          setBusy(false)
-        }
-      }
+      if (!creating && savedDraft === undefined) return null
 
-      return h('details', { className: 'dsh-mrs-provider-card' },
-        h('summary', { className: 'dsh-mrs-provider-summary' }, t('providerSection')),
-        h('section', { className: 'dsh-mrs-band dsh-mrs-provider-body' },
+      return h('section', { className: 'dsh-mrs-provider-section', 'aria-label': t('providerSection') },
+        h('div', { className: 'dsh-mrs-fold-head' },
+          h('button', {
+            type: 'button', className: 'dsh-mrs-fold-toggle', 'aria-expanded': open,
+            onClick: () => setOpen(current => !current),
+          },
+          t('providerSection'),
+          h('span', { className: 'dsh-mrs-chevron', 'aria-hidden': 'true' }))),
+        h('div', { className: 'dsh-mrs-fold-body', hidden: !open },
           h('p', { className: 'dsh-mrs-muted' }, t('providerSectionDesc')),
           h('div', { className: 'dsh-mrs-route-fields' },
             h('label', { className: 'dsh-mrs-field' },
               h('span', null, t('defaultEffort')),
               h('select', {
                 value: draft.defaultEffort, disabled,
-                onChange: event => update({ ...draft, defaultEffort: event.target.value }),
+                onChange: event => update({ ...latest.current, defaultEffort: event.target.value }),
               },
               h('option', { value: '' }, t('unspecified')),
               LEVELS.map(level => h('option', { value: level, key: level }, level)))),
-            draft.api === 'openai-completions'
+            api === 'openai-completions'
               ? h('label', { className: 'dsh-mrs-field' },
                   h('span', null, t('thinkingFormat')),
                   h('select', {
                     value: draft.thinkingFormat, disabled,
-                    onChange: event => update({ ...draft, thinkingFormat: event.target.value }),
+                    onChange: event => update({ ...latest.current, thinkingFormat: event.target.value }),
                   },
                   h('option', { value: '' }, t('autoDetect')),
                   THINKING_FORMATS.map(format => h('option', { value: format, key: format }, format))))
               : null),
-          DEVELOPER_ROLE_APIS.has(draft.api)
+          DEVELOPER_ROLE_APIS.has(api)
             ? h('label', { className: 'dsh-mrs-compat-check' },
                 h('input', {
                   type: 'checkbox', checked: draft.systemRole === true, disabled,
-                  onChange: event => update({ ...draft, systemRole: event.target.checked }),
+                  onChange: event => update({ ...latest.current, systemRole: event.target.checked }),
                 }),
                 h('span', null,
                   h('strong', null, t('systemRole')),
                   h('small', null, t('systemRoleDesc'))))
             : null,
           h(HeaderFields, { value: draft, t, disabled, onChange: update }),
-          detail ? h('p', { className: 'dsh-mrs-error', role: 'alert' }, detail) : null,
-          failure ? h('p', { className: 'dsh-mrs-error', role: 'alert' }, failure) : null,
-          h('div', { className: 'dsh-mrs-actions' },
-            notice ? h('span', { className: 'dsh-mrs-status', role: 'status' }, notice) : null,
-            h('button', {
-              type: 'button', className: 'dsh-mrs-button dsh-mrs-button-primary',
-              disabled: disabled || validation !== undefined || !dirty,
-              onClick: () => { void save() },
-            }, busy ? t('saving') : t('save')))),
+          detail ? h('p', { className: 'dsh-mrs-error', role: 'alert' }, detail) : null),
       )
     }
 
-    function ProviderExtension({ provider, manager, t }) {
-      const view = useManagerView(manager)
-      if (provider?.declared !== true || view === undefined) return null
-      const namespace = findNamespace(view, PI_AI_NAMESPACE)
-      if (namespace === undefined) return null
-      const savedDraft = providerDraft(namespace, provider.provider, provider)
-      return h(ProviderExtensionEditor, {
-        key: provider.provider,
-        providerInfo: provider,
-        savedDraft,
-        writable: view.writable === true,
-        manager,
-        t,
+    function ProviderExtension({ provider }) {
+      return h('span', {
+        hidden: true,
+        'aria-hidden': 'true',
+        className: 'dsh-mrs-anchor',
+        'data-dsh-mrs-anchor': provider?.provider ?? '',
+        'data-dsh-mrs-declared': provider?.declared === true ? 'true' : 'false',
       })
     }
 
@@ -485,7 +540,7 @@ window.__ModuleLoader__.load({
         h('div', { className: 'dsh-mrs-actions' },
           notice ? h('span', { className: 'dsh-mrs-status', role: 'status' }, notice) : null,
           h('button', {
-            type: 'button', className: 'dsh-mrs-button dsh-mrs-button-primary',
+            type: 'button', className: 'dsh-mrs-primary-button',
             disabled: disabled || validation !== undefined || !dirty,
             onClick: () => { void save() },
           }, busy ? t('saving') : t('save'))),
@@ -519,10 +574,20 @@ window.__ModuleLoader__.load({
 
       const discover = async (original, receiver, args) => {
         const [settingsNs, request, signal] = args
-        const getHeaders = settingsNs === PI_AI_NAMESPACE && typeof request?.provider === 'string'
-          ? drafts.get(request.provider) : undefined
+        let getHeaders
+        if (settingsNs === PI_AI_NAMESPACE) {
+          if (typeof request?.provider === 'string' && request.provider.length > 0) {
+            getHeaders = drafts.get(request.provider)
+          } else if (request?.provider === undefined || request.provider === '') {
+            getHeaders = drafts.get(NEW_DRAFT_KEY)
+          }
+        }
         if (getHeaders === undefined) return original.apply(receiver, args)
-        const payload = { ...request, headers: getHeaders() }
+        const payload = {
+          ...request,
+          provider: typeof request?.provider === 'string' ? request.provider : '',
+          headers: getHeaders(),
+        }
         try {
           if (typeof connection?.rpc?.call === 'function') {
             const response = await connection.rpc.call(
@@ -569,19 +634,248 @@ window.__ModuleLoader__.load({
       }
     }
 
+    function providerIdForOps(ops) {
+      if (!Array.isArray(ops)) return undefined
+      for (const op of ops) {
+        if (Array.isArray(op?.path) && op.path[0] === 'providers'
+          && typeof op.path[1] === 'string' && op.path[1].length > 0) return op.path[1]
+      }
+      return undefined
+    }
+
+    /**
+     * Observe native settings writes. When the provider editor's own Save is
+     * committing a profile and this plugin has an active draft for that
+     * provider, persist the extension fields before the native promise settles.
+     * This keeps the native Save/Create button as the single commit action.
+     */
+    function installSettingsWriteBridge({ remote, manager, writeState }) {
+      const target = remote?.settings
+      if (target === undefined || typeof target.mutate !== 'function') return () => {}
+      const descriptor = Object.getOwnPropertyDescriptor(target, 'mutate')
+      const originalMethod = target.mutate
+
+      const mutate = async (original, receiver, args) => {
+        if (writeState.internal > 0) return original.apply(receiver, args)
+        const [ns, ops] = args
+        let pending
+        if (ns === PI_AI_NAMESPACE) {
+          pending = manager.pendingForProvider(providerIdForOps(ops))
+          if (pending !== undefined) pending.inFlight = true
+        }
+        let response
+        try {
+          response = await original.apply(receiver, args)
+        } catch (error) {
+          if (pending !== undefined) {
+            pending.inFlight = false
+            manager.clearPending(pending)
+          }
+          throw error
+        }
+        if (pending !== undefined) {
+          if (response?.ok) await manager.flushNativeSave(pending, pending.providerId)
+          else {
+            pending.inFlight = false
+            manager.clearPending(pending)
+          }
+        }
+        return response
+      }
+
+      const getMutate = function () {
+        const original = descriptor?.get ? descriptor.get.call(this) : originalMethod
+        const receiver = this
+        return (...args) => mutate(original, receiver, args)
+      }
+
+      try {
+        Object.defineProperty(target, 'mutate', {
+          configurable: true,
+          enumerable: descriptor?.enumerable ?? true,
+          get: getMutate,
+        })
+      } catch {
+        return () => {}
+      }
+      const dispose = () => {
+        if (Object.getOwnPropertyDescriptor(target, 'mutate')?.get !== getMutate) return
+        if (descriptor === undefined) delete target.mutate
+        else Object.defineProperty(target, 'mutate', descriptor)
+      }
+      dispose.installed = true
+      return dispose
+    }
+
+    function resolveEditorContext(editorRoot) {
+      if (editorRoot.querySelector('input[placeholder="acme-gateway"]') !== null) {
+        return { mode: 'create', providerId: undefined, key: NEW_DRAFT_KEY }
+      }
+      const row = editorRoot.closest?.('li')
+      const anchor = row?.querySelector?.('[data-dsh-mrs-anchor]')
+      if (anchor === null || anchor === undefined) return undefined
+      if (anchor.getAttribute('data-dsh-mrs-declared') !== 'true') return undefined
+      const providerId = anchor.getAttribute('data-dsh-mrs-anchor')
+      if (typeof providerId !== 'string' || providerId.length === 0) return undefined
+      return { mode: 'edit', providerId, key: providerId }
+    }
+
+    /**
+     * DSH 0.3's provider editor has no slot inside its body. Keep the official
+     * provider-card slot only as an invisible anchor, and mount the extension
+     * into the native editor DOM while that editor is actually open. Closed
+     * provider rows stay visually identical to a profile without this plugin.
+     */
+    function createEditorBridge({ manager, t }) {
+      const mounted = new Map()
+      let disposed = false
+      let scheduled = false
+      let observer
+      let stopNotices = () => {}
+      let toast
+      let toastTimer
+
+      const showToast = (text, failed = true) => {
+        if (toast === undefined) {
+          toast = document.createElement('div')
+          toast.className = 'dsh-mrs-toast'
+          toast.setAttribute('role', 'alert')
+          document.body.appendChild(toast)
+        }
+        toast.classList.toggle('dsh-mrs-toast-error', failed)
+        toast.textContent = text
+        clearTimeout(toastTimer)
+        toastTimer = setTimeout(() => { toast?.remove(); toast = undefined }, 5000)
+      }
+
+      const scan = () => {
+        scheduled = false
+        if (disposed) return
+        for (const [editorRoot, record] of mounted) {
+          if (editorRoot.isConnected && record.host.isConnected) continue
+          manager.completeNativeSave(editorRoot)
+          record.root.unmount()
+          record.host.remove()
+          mounted.delete(editorRoot)
+        }
+        for (const candidate of document.querySelectorAll('[class*="_editor"]')) {
+          if (!hasClassSuffix(candidate, 'editor') || !candidate.isConnected) continue
+          if (mounted.has(candidate)) continue
+          const footer = directChildWithClass(candidate, 'editorFooter')
+          if (footer === undefined) continue
+          const context = resolveEditorContext(candidate)
+          if (context === undefined) continue
+          const host = document.createElement('div')
+          host.className = 'dsh-mrs-editor-host'
+          host.dataset.dshMrsEditorHost = ''
+          host.dataset.dshMrsProvider = context.providerId ?? ''
+          candidate.insertBefore(host, footer)
+          const root = createRoot(host)
+          mounted.set(candidate, { host, root, providerId: context.providerId, mode: context.mode })
+          root.render(h(ProviderExtensionEditor, {
+            mode: context.mode,
+            providerId: context.providerId,
+            editorRoot: candidate,
+            manager,
+            t,
+          }))
+        }
+      }
+
+      const schedule = () => {
+        if (scheduled || disposed) return
+        scheduled = true
+        queueMicrotask(scan)
+      }
+
+      const onClick = (event) => {
+        const button = event.target?.closest?.('button')
+        for (const pending of manager.pendingEntries()) {
+          if (pending.handled || pending.inFlight) continue
+          if (button === null || button === undefined || button !== pending.submitButton) manager.clearPending(pending)
+        }
+        if (button === null || button === undefined) return
+        if (!SUBMIT_LABELS.has(String(button.textContent ?? '').trim())) return
+        if (button.closest('[data-dsh-mrs-editor-host]') !== null) return
+        const editorRoot = findEditorRoot(button)
+        if (editorRoot === undefined || !editorRoot.isConnected) return
+        const context = resolveEditorContext(editorRoot)
+        if (context === undefined) return
+        let providerId = context.providerId
+        if (context.mode === 'create') {
+          const route = String(editorRoot.querySelector('input[placeholder="acme-gateway"]')?.value ?? '').trim()
+          if (route.length === 0) return
+          providerId = route
+        }
+        const draft = manager.getEditorDraft(context.key)
+        if (draft === undefined) return
+        const nativeApi = readNativeApi(editorRoot)
+        const snapshot = nativeApi === undefined ? draft : { ...draft, api: nativeApi }
+        if (validateHeaderDraft(snapshot) !== undefined) {
+          event.preventDefault()
+          event.stopImmediatePropagation()
+          event.stopPropagation()
+          const error = editorRoot.querySelector('[data-dsh-mrs-editor-host] .dsh-mrs-error')
+          if (typeof error?.scrollIntoView === 'function') error.scrollIntoView({ block: 'nearest' })
+          return
+        }
+        manager.armNativeSave({
+          editorRoot,
+          providerId,
+          draft: snapshot,
+          kind: context.mode,
+          submitButton: button,
+        })
+      }
+
+      function start() {
+        if (disposed) return () => {}
+        observer = new MutationObserver(schedule)
+        observer.observe(document.body, { childList: true, subtree: true })
+        document.addEventListener('click', onClick, true)
+        stopNotices = manager.subscribeNotices((notice) => {
+          if (notice.kind === 'saveFailed') showToast(`${t('saveFailed')}: ${notice.message}`, true)
+        })
+        scan()
+        return () => {
+          if (disposed) return
+          disposed = true
+          observer?.disconnect()
+          document.removeEventListener('click', onClick, true)
+          stopNotices()
+          stopNotices = () => {}
+          for (const [editorRoot, record] of mounted) {
+            manager.completeNativeSave(editorRoot)
+            record.root.unmount()
+            record.host.remove()
+          }
+          mounted.clear()
+          clearTimeout(toastTimer)
+          toast?.remove()
+          toast = undefined
+        }
+      }
+
+      return { start }
+    }
+
     /**
      * Settings cache + writes + the provider draft registry shared by the two
      * slot components and the discovery wrapper. All state is scoped to one
      * plugin apply and released by start()'s disposer.
      */
-    function createManager({ remote, connection }) {
+    function createManager({ remote, connection, writeState = { internal: 0 } }) {
       const listeners = new Set()
+      const noticeListeners = new Set()
       const drafts = new Map()
+      const editors = new Map()
+      const pendingNative = new Map()
       let view
       let loading
       let started = false
       let stopEvents = () => {}
       let stopDiscovery = () => {}
+      let stopWrites = () => {}
 
       const publish = next => {
         view = next
@@ -611,11 +905,90 @@ window.__ModuleLoader__.load({
         return () => listeners.delete(listener)
       }
 
+      const subscribeNotices = listener => {
+        noticeListeners.add(listener)
+        return () => noticeListeners.delete(listener)
+      }
+
+      const notify = notice => {
+        for (const listener of [...noticeListeners]) {
+          try { listener(notice) } catch { /* a failed notice must not break a save */ }
+        }
+      }
+
       const registerDraft = (id, getHeaders) => {
         drafts.set(id, getHeaders)
         return () => {
           if (drafts.get(id) === getHeaders) drafts.delete(id)
         }
+      }
+
+      const registerEditor = (id, getDraft) => {
+        editors.set(id, getDraft)
+        return () => {
+          if (editors.get(id) === getDraft) editors.delete(id)
+        }
+      }
+
+      const getEditorDraft = id => editors.get(id)?.()
+      const pendingEntries = () => [...pendingNative.values()]
+      const pendingForProvider = providerId => typeof providerId === 'string'
+        ? [...pendingNative.values()].find(pending => !pending.handled && pending.providerId === providerId)
+        : undefined
+
+      const removePending = (pending) => {
+        for (const [editorRoot, value] of pendingNative) {
+          if (value === pending) pendingNative.delete(editorRoot)
+        }
+      }
+
+      const clearPending = (pending) => {
+        if (pending === undefined) return
+        if (pending.timer !== undefined) clearTimeout(pending.timer)
+        pending.timer = undefined
+        removePending(pending)
+      }
+
+      const flushNativeSave = async (pending, providerId) => {
+        if (pending === undefined || pending.handled) return
+        pending.handled = true
+        if (pending.timer !== undefined) clearTimeout(pending.timer)
+        pending.timer = undefined
+        try {
+          await update(PI_AI_NAMESPACE, () => extensionOps({ ...pending.draft, id: providerId }))
+        } catch (error) {
+          notify({ kind: 'saveFailed', message: messageOf(error) })
+        } finally {
+          removePending(pending)
+        }
+      }
+
+      const armNativeSave = ({ editorRoot, providerId, draft, kind, submitButton }) => {
+        const previous = pendingNative.get(editorRoot)
+        if (previous?.timer !== undefined) clearTimeout(previous.timer)
+        const pending = {
+          editorRoot, providerId, draft, kind, submitButton,
+          handled: false, inFlight: false, timer: undefined,
+        }
+        pending.timer = setTimeout(() => {
+          pending.timer = undefined
+          if (!pending.handled && !pending.inFlight) clearPending(pending)
+        }, 1000)
+        pendingNative.set(editorRoot, pending)
+        return pending
+      }
+
+      const completeNativeSave = (editorRoot) => {
+        const pending = pendingNative.get(editorRoot)
+        if (pending === undefined) return
+        if (pending.timer !== undefined) clearTimeout(pending.timer)
+        pending.timer = undefined
+        if (pending.inFlight) return
+        pendingNative.delete(editorRoot)
+        if (pending.handled || pending.kind !== 'edit') return
+        // The native editor called no settings write (for example only our
+        // extension changed). Its Save closed the editor, so commit now.
+        void flushNativeSave(pending, pending.providerId)
       }
 
       const update = async (ns, buildOps) => {
@@ -625,7 +998,14 @@ window.__ModuleLoader__.load({
           const namespace = findNamespace(current, ns)
           if (namespace === undefined) throw new Error(`settings namespace "${ns}" is unavailable`)
           if (typeof remote?.settings?.mutate !== 'function') throw new Error('settings mutate unavailable')
-          const response = await remote.settings.mutate(ns, buildOps(namespace), namespace.revision)
+          let responsePromise
+          writeState.internal += 1
+          try {
+            responsePromise = remote.settings.mutate(ns, buildOps(namespace), namespace.revision)
+          } finally {
+            writeState.internal -= 1
+          }
+          const response = await responsePromise
           if (response?.ok) {
             await refresh()
             return response.value
@@ -636,7 +1016,15 @@ window.__ModuleLoader__.load({
         throw new Error(lastError?.message || 'save failed')
       }
 
-      const start = () => {
+      const api = {
+        start, ensure, refresh, subscribe, subscribeNotices, update,
+        registerDraft, registerEditor, getEditorDraft,
+        pendingEntries, pendingForProvider, armNativeSave, completeNativeSave, flushNativeSave, clearPending,
+        current: () => view,
+        drafts, editors,
+      }
+
+      function start() {
         if (started) return () => {}
         started = true
         stopEvents = typeof remote?.$on === 'function'
@@ -645,6 +1033,7 @@ window.__ModuleLoader__.load({
             })
           : () => {}
         stopDiscovery = installDiscoveryBridge({ remote, connection, drafts })
+        stopWrites = installSettingsWriteBridge({ remote, manager: api, writeState })
         void ensure().catch(() => {})
         return () => {
           if (!started) return
@@ -653,59 +1042,76 @@ window.__ModuleLoader__.load({
           stopEvents = () => {}
           stopDiscovery()
           stopDiscovery = () => {}
+          stopWrites()
+          stopWrites = () => {}
+          for (const pending of pendingNative.values()) {
+            if (pending.timer !== undefined) clearTimeout(pending.timer)
+          }
+          pendingNative.clear()
           listeners.clear()
+          noticeListeners.clear()
           drafts.clear()
+          editors.clear()
           view = undefined
           loading = undefined
         }
       }
 
-      return {
-        start, ensure, refresh, subscribe, update, registerDraft,
-        current: () => view,
-        drafts,
-      }
+      return api
     }
 
     function installStyles() {
       const style = document.createElement('style')
       style.dataset.plugin = 'dsh-custom-provider-settings'
       style.textContent = `
-        .dsh-mrs-provider-card{margin:10px 0 0;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary)}
-        .dsh-mrs-provider-summary{cursor:pointer;padding:10px 12px;font-size:13px;line-height:20px;font-weight:500;user-select:none}
-        .dsh-mrs-provider-body{display:flex;flex-direction:column;gap:10px;padding:0 12px 12px}
-        .dsh-mrs-band{display:flex;flex-direction:column;gap:10px}
-        .dsh-mrs-global-card{box-sizing:border-box;display:flex;flex-direction:column;gap:10px;margin:12px 0 0;padding:16px;border:1px solid var(--dsw-alias-border-l2);border-radius:10px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary)}
-        .dsh-mrs-global-card h3{margin:0;font-size:14px;line-height:22px;font-weight:600}
-        .dsh-mrs-provider-body,.dsh-mrs-global-card{container-name:dsh-mrs;container-type:inline-size}
-        .dsh-mrs-subhead{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary)}
-        .dsh-mrs-field,.dsh-mrs-wire{display:flex;flex-direction:column;gap:5px;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px}
-        .dsh-mrs-field input,.dsh-mrs-field select,.dsh-mrs-wire input,.dsh-mrs-header-row input{box-sizing:border-box;width:100%;height:32px;padding:0 10px;border:1px solid var(--dsw-alias-border-l2);border-radius:6px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;font-size:13px;letter-spacing:0}
-        .dsh-mrs-field input:focus,.dsh-mrs-field select:focus,.dsh-mrs-wire input:focus,.dsh-mrs-header-row input:focus{outline:none;border-color:var(--dsw-alias-brand-primary)}
-        .dsh-mrs-user-agent-controls{display:grid;grid-template-columns:minmax(0,1fr) minmax(105px,auto);gap:6px}
-        .dsh-mrs-user-agent-controls select{max-width:180px}
+        .dsh-mrs-anchor{display:none!important}
+        .dsh-mrs-editor-host{container-name:dsh-mrs;container-type:inline-size;display:flex;flex-direction:column;gap:12px;padding-top:12px;border-top:0.5px solid var(--dsw-alias-border-l2)}
+        .dsh-mrs-provider-section{display:flex;flex-direction:column;gap:12px;color:var(--dsw-alias-label-primary)}
+        .dsh-mrs-fold-head{display:flex;align-items:center;gap:4px 8px;min-height:28px}
+        .dsh-mrs-fold-toggle{display:inline-flex;align-items:center;gap:2px;margin-left:-4px;padding:2px 2px 2px 4px;border:none;border-radius:var(--dsw-radius-sm);background:transparent;font:inherit;font-size:13px;line-height:20px;font-weight:500;color:var(--dsw-alias-label-primary);cursor:pointer}
+        .dsh-mrs-fold-toggle:hover{background:var(--dsw-alias-interactive-bg-hover)}
+        .dsh-mrs-fold-toggle:focus-visible{outline:none;box-shadow:0 0 0 2px var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary))}
+        .dsh-mrs-chevron{flex:none;width:5px;height:5px;margin-left:4px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(-45deg) translate(-1px,-1px);transition:transform 120ms ease}
+        .dsh-mrs-fold-toggle[aria-expanded='true'] .dsh-mrs-chevron{transform:rotate(45deg) translate(-1px,-1px)}
+        .dsh-mrs-fold-body{display:flex;flex-direction:column;gap:12px}
+        .dsh-mrs-fold-body[hidden]{display:none}
+        .dsh-mrs-global-card{box-sizing:border-box;display:flex;flex-direction:column;gap:16px;margin:0;padding:12px 14px;border:0.5px solid var(--dsw-alias-settings-card-stroke);border-radius:var(--dsw-radius-xl);background:var(--dsw-alias-settings-card-fill);color:var(--dsw-alias-label-primary);container-name:dsh-mrs;container-type:inline-size}
+        .dsh-mrs-global-card h3{margin:0;font-size:14px;line-height:22px;font-weight:500;color:var(--dsw-alias-label-primary)}
+        .dsh-mrs-subhead{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12px;line-height:18px;font-weight:500;color:var(--dsw-alias-label-secondary)}
+        .dsh-mrs-field{display:flex;flex-direction:column;gap:6px;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px;font-weight:500}
+        .dsh-mrs-field input,.dsh-mrs-field select,.dsh-mrs-header-row input{box-sizing:border-box;width:100%;height:32px;padding:0 10px;border:0.5px solid var(--dsw-alias-border-l4);border-radius:var(--dsw-radius-md);background-color:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font-family:inherit;font-size:14px;line-height:22px;font-weight:400;letter-spacing:0}
+        .dsh-mrs-field select{appearance:none;padding-right:32px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none'%3E%3Cpath d='M3 4.5L6 7.5L9 4.5' stroke='%2381858C' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;background-size:12px 12px;cursor:pointer}
+        .dsh-mrs-field input:focus,.dsh-mrs-field select:focus,.dsh-mrs-header-row input:focus{outline:none;border-color:var(--dsw-alias-state-business-primary)}
+        .dsh-mrs-field input::placeholder,.dsh-mrs-header-row input::placeholder{color:var(--dsw-alias-label-tertiary);opacity:1}
+        .dsh-mrs-field input:disabled,.dsh-mrs-field select:disabled,.dsh-mrs-header-row input:disabled{opacity:0.6;cursor:default}
+        .dsh-mrs-user-agent-controls{display:grid;grid-template-columns:minmax(0,1fr) minmax(110px,180px);gap:8px}
+        .dsh-mrs-user-agent-controls select{width:100%;max-width:none}
         .dsh-mrs-header-list{display:flex;flex-direction:column;gap:6px}
-        .dsh-mrs-header-row{display:grid;grid-template-columns:minmax(130px,.7fr) minmax(180px,1.3fr) 32px;gap:6px;align-items:center}
-        .dsh-mrs-route-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}
-        .dsh-mrs-compat-check{display:flex;align-items:flex-start;gap:8px;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px}
-        .dsh-mrs-compat-check input{margin:2px 0 0;accent-color:var(--dsw-alias-brand-primary)}
+        .dsh-mrs-header-row{display:grid;grid-template-columns:minmax(120px,.7fr) minmax(160px,1.3fr) 28px;gap:6px;align-items:center}
+        .dsh-mrs-route-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
+        .dsh-mrs-compat-check{display:flex;align-items:flex-start;gap:8px;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px;font-weight:400}
+        .dsh-mrs-compat-check input{flex:none;width:16px;height:16px;margin:1px 0 0;accent-color:var(--dsw-alias-button-primary-fill)}
         .dsh-mrs-compat-check span{display:flex;flex-direction:column;gap:2px}
         .dsh-mrs-compat-check strong{font-size:12px;line-height:18px;font-weight:500;color:var(--dsw-alias-label-primary)}
-        .dsh-mrs-compat-check small{font-size:11px;line-height:16px;color:var(--dsw-alias-label-tertiary)}
+        .dsh-mrs-compat-check small{font-size:12px;line-height:18px;color:var(--dsw-alias-label-tertiary)}
         .dsh-mrs-actions{display:flex;justify-content:flex-end;align-items:center;gap:10px;padding-top:2px}
-        .dsh-mrs-button{box-sizing:border-box;height:32px;padding:0 12px;border:1px solid var(--dsw-alias-border-l2);border-radius:6px;background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:13px;line-height:20px;cursor:pointer}
-        .dsh-mrs-button:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover)}
-        .dsh-mrs-button:disabled{opacity:.5;cursor:default}
-        .dsh-mrs-button-primary{border-color:var(--dsw-alias-brand-primary);background:var(--dsw-alias-brand-primary);color:#fff}
-        .dsh-mrs-button-primary:hover:not(:disabled){background:var(--dsw-alias-brand-primary)}
-        .dsh-mrs-icon-button{box-sizing:border-box;width:32px;height:32px;padding:0;border:1px solid var(--dsw-alias-border-l2);border-radius:6px;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:18px;line-height:1;cursor:pointer}
-        .dsh-mrs-icon-button:hover:not(:disabled){color:var(--dsw-alias-state-error-primary);background:var(--dsw-alias-interactive-bg-hover)}
-        .dsh-mrs-icon-button:disabled{opacity:.5;cursor:default}
+        .dsh-mrs-add-button{box-sizing:border-box;display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 10px;border:0.5px solid var(--dsw-alias-border-l3);border-radius:var(--dsw-radius-md);background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;line-height:18px;cursor:pointer}
+        .dsh-mrs-add-button:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover)}
+        .dsh-mrs-add-button:disabled{opacity:0.4;cursor:default}
+        .dsh-mrs-primary-button{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;height:36px;padding:0 14px;border:none;border-radius:var(--dsw-radius-md);background:var(--dsw-alias-button-primary-fill);color:var(--dsw-alias-label-primary-foreground);font:inherit;font-size:14px;line-height:22px;cursor:pointer}
+        .dsh-mrs-primary-button:hover:not(:disabled){background:var(--dsw-alias-button-primary-hover)}
+        .dsh-mrs-primary-button:disabled{opacity:0.4;cursor:default}
+        .dsh-mrs-icon-button{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border:none;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-tertiary);font:inherit;font-size:18px;line-height:1;cursor:pointer}
+        .dsh-mrs-icon-button:hover:not(:disabled){color:var(--dsw-alias-state-error-primary);background:var(--dsw-alias-interactive-bg-hover-danger)}
+        .dsh-mrs-icon-button:disabled{opacity:0.4;cursor:default}
         .dsh-mrs-error,.dsh-mrs-muted{margin:0;font-size:12px;line-height:18px}
         .dsh-mrs-error{color:var(--dsw-alias-state-error-primary)}
         .dsh-mrs-muted{color:var(--dsw-alias-label-tertiary)}
         .dsh-mrs-status{font-size:12px;line-height:18px;color:var(--dsw-alias-state-success-primary)}
-        @container dsh-mrs (max-width:480px){.dsh-mrs-header-row{grid-template-columns:1fr 32px}.dsh-mrs-header-row input:nth-child(2){grid-column:1/2}.dsh-mrs-header-row button{grid-column:2;grid-row:1/3}}
+        .dsh-mrs-toast{position:fixed;z-index:10000;right:20px;bottom:20px;max-width:min(420px,calc(100vw - 40px));padding:10px 14px;border:0.5px solid var(--dsw-alias-border-l3);border-radius:var(--dsw-radius-md);background:var(--dsw-alias-toast-bg);color:var(--dsw-alias-toast-label);box-shadow:0 8px 24px rgba(0,0,0,.18);font-size:13px;line-height:20px}
+        .dsh-mrs-toast-error{border-color:var(--dsw-alias-state-error-primary)}
+        @container dsh-mrs (max-width:480px){.dsh-mrs-header-row{grid-template-columns:1fr 28px}.dsh-mrs-header-row input:nth-child(2){grid-column:1/2}.dsh-mrs-header-row button{grid-column:2;grid-row:1/3}}
+        @media (prefers-reduced-motion:reduce){.dsh-mrs-chevron{transition:none}}
       `
       document.head.appendChild(style)
       return () => style.remove()
@@ -720,14 +1126,17 @@ window.__ModuleLoader__.load({
       const t = locale.bind(LOCALE_NAMESPACE)
       ctx.effect(() => locale.register(LOCALE_NAMESPACE, { zh, en }), 'dsh-custom-provider-settings: locale')
       ctx.effect(() => installStyles(), 'dsh-custom-provider-settings: styles')
-      const manager = createManager({ remote, connection })
+      const writeState = { internal: 0 }
+      const manager = createManager({ remote, connection, writeState })
+      const editorBridge = createEditorBridge({ manager, t })
       ctx.slots.inject('settings.models.provider-card', () => ctx.slots.register({
         name: 'settings.models.provider-card', key: PROVIDER_KEY,
-      }, props => h(ProviderExtension, { ...props, manager, t })))
+      }, props => h(ProviderExtension, props)))
       ctx.slots.inject('settings.models.footer', () => ctx.slots.register({
         name: 'settings.models.footer', id: FOOTER_ID, order: 100,
       }, () => h(GlobalHeadersPanel, { manager, t })))
       ctx.effect(() => manager.start(), 'dsh-custom-provider-settings: models integration')
+      ctx.effect(() => editorBridge.start(), 'dsh-custom-provider-settings: editor integration')
     }
 
     exports.apply = apply
@@ -738,9 +1147,18 @@ window.__ModuleLoader__.load({
       SETTINGS_NAMESPACE,
       PI_AI_NAMESPACE,
       THINKING_FORMATS,
+      NEW_DRAFT_KEY,
       createManager,
+      createEditorBridge,
       installDiscoveryBridge,
+      installSettingsWriteBridge,
       installStyles,
+      providerIdForOps,
+      resolveEditorContext,
+      hasClassSuffix,
+      findEditorRoot,
+      findNativeProtocolSelect,
+      readNativeApi,
       providerDraft,
       extensionOps,
       globalOps,
@@ -751,6 +1169,7 @@ window.__ModuleLoader__.load({
       validateHeaderDraft,
       HeaderFields,
       ProviderExtension,
+      ProviderExtensionEditor,
       GlobalHeadersPanel,
       userAgentPresets: USER_AGENT_PRESETS,
     }

@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises'
 test('declares support for DSH 0.3.0-rc.4 and keeps the redistributable package contents', async () => {
   const manifest = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
   assert.equal(manifest.name, 'dsh-custom-provider-settings')
-  assert.equal(manifest.version, '0.11.0')
+  assert.equal(manifest.version, '0.12.0')
   assert.equal(manifest.license, 'MIT')
   assert.equal(manifest.engines.dsh, '^0.3.0-rc.4')
   assert.equal(manifest.engines.node, '^24.22.3 || >=26.13.1')
@@ -21,18 +21,26 @@ test('declares support for DSH 0.3.0-rc.4 and keeps the redistributable package 
   assert.equal('publishConfig' in manifest, false, 'the fork must not publish to the upstream npm name')
 })
 
-test('uses the 0.3 Models slots instead of the removed DOM scraping integration', async () => {
+test('keeps the native provider row unchanged and mounts only inside open editors', async () => {
   const client = await readFile(new URL('../client.js', import.meta.url), 'utf8')
   assert.equal(client.includes('settings.models.provider-card'), true)
   assert.equal(client.includes('settings.models.footer'), true)
   assert.equal(client.includes('settings.modelRequest'), true)
-  assert.equal(client.includes('MutationObserver'), false)
-  assert.equal(client.includes('createRoot'), false)
+  assert.equal(client.includes('MutationObserver'), true)
+  assert.equal(client.includes('createRoot'), true)
+  assert.equal(client.includes('data-dsh-mrs-anchor'), true)
+  assert.equal(client.includes('data-dsh-mrs-editor-host'), true)
+  assert.equal(client.includes('placeholder="acme-gateway"'), true)
+  assert.equal(client.includes('react-dom/client'), true)
   assert.equal(client.includes('window.__ModuleLoader__.load'), true)
   assert.equal(client.includes('@deepseek-ai/dsh-client-ui-primitives'), false)
   assert.equal(client.includes('/dsh-custom-provider-settings/discover-models'), true)
   assert.equal(client.includes('customProviderSettings/discoverModels'), true)
   assert.equal(client.includes("'compat', 'supportsDeveloperRole'"), true)
+  assert.equal(client.includes('--dsw-alias-button-primary-fill'), true)
+  assert.equal(client.includes('--dsw-alias-settings-card-fill'), true)
+  assert.equal(client.includes('--dsw-radius-xl'), true)
+  assert.equal(client.includes('color:#fff'), false)
 })
 
 test('preserves both upstream copyright notices and the MIT permission text', async () => {
