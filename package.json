@@ -1,7 +1,7 @@
 {
-  "name": "dsh-custom-provider-settings",
-  "version": "0.12.0",
-  "description": "DeepSeek Harness 0.3.0-rc.4 community adaptation: global and per-provider model request headers, provider reasoning defaults, and reasoning wire compatibility, integrated into the native provider editor",
+  "name": "dsh-custom-provider-tweak",
+  "version": "0.13.0",
+  "description": "DeepSeek Harness 0.3.0-rc.4 custom provider tweaks: request headers, per-provider RPM limiting, and known-model parameter auto-fill",
   "keywords": [
     "deepseek-harness",
     "dsh",
@@ -35,13 +35,17 @@
   "files": [
     "index.js",
     "request-headers.js",
+    "rpm.js",
+    "model-catalog.js",
+    "model-catalog.json",
     "client.js",
     "cordis.patch.yml",
     "CHANGELOG.md",
     "README.md",
     "README.en.md",
     "README.i18n.yaml",
-    "LICENSE"
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md"
   ],
   "scripts": {
     "test": "node --test"

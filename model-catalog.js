@@ -1,0 +1,110 @@
+/** Built-in model capability metadata used to fill known models. */
+import { readFileSync } from 'node:fs'
+
+const snapshot = JSON.parse(readFileSync(new URL('./model-catalog.json', import.meta.url), 'utf8'))
+const MODELS = snapshot.models
+
+/** Strip a provider namespace, variant suffix, and provider-specific decorations. */
+export function normalizeModelId(id) {
+  const afterSlash = String(id ?? '').slice(String(id ?? '').lastIndexOf('/') + 1)
+  let normalized = (afterSlash.split(':')[0] ?? '').trim().replace(/@/g, '-').toLowerCase()
+  if (normalized.endsWith('[1m]')) normalized = normalized.slice(0, -5).trim()
+  return normalized
+}
+
+/** Look up one model's known metadata by normalized id. */
+export function lookupModelMetadata(id) {
+  const key = normalizeModelId(id)
+  if (key.length === 0) return undefined
+  const metadata = MODELS[key]
+  return metadata === undefined ? undefined : { ...metadata, efforts: metadata.efforts === undefined ? undefined : { ...metadata.efforts } }
+}
+
+export function catalogSize() {
+  return Object.keys(MODELS).length
+}
+
+function missingPositive(value) {
+  return typeof value !== 'number' || !Number.isFinite(value) || value <= 0
+}
+
+function missingInput(value) {
+  return !Array.isArray(value) || value.length === 0
+}
+
+/**
+ * Fill only fields a discovery response did not disclose. Native adoption of a
+ * discovered model already copies these four fields into the provider draft.
+ */
+export function enrichDiscoveredModels(models) {
+  if (!Array.isArray(models)) return models
+  return models.map((model) => {
+    if (model === null || typeof model !== 'object' || typeof model.id !== 'string') return model
+    const meta = lookupModelMetadata(model.id)
+    if (meta === undefined) return model
+    const next = { ...model }
+    if (missingPositive(next.contextWindow) && missingPositive(meta.contextWindow) === false) next.contextWindow = meta.contextWindow
+    if (missingPositive(next.maxTokens) && missingPositive(meta.maxTokens) === false) next.maxTokens = meta.maxTokens
+    if (missingInput(next.inputModalities) && Array.isArray(meta.input) && meta.input.length > 0) next.inputModalities = [...meta.input]
+    if ((typeof next.name !== 'string' || next.name.length === 0) && typeof meta.name === 'string') next.name = meta.name
+    return next
+  })
+}
+
+function missingEfforts(value) {
+  if (value === undefined || value === null) return true
+  if (value === false) return false
+  return typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length === 0
+}
+
+/**
+ * Fill missing model parameters from the built-in table. Existing user values
+ * (including explicit false/off choices) are preserved. Used by the native
+ * provider Save/Create bridge before the settings write is sent.
+ */
+export function enrichProviderModels(models) {
+  if (!Array.isArray(models)) return { models, filled: [] }
+  const filled = []
+  const output = models.map((model) => {
+    if (model === null || typeof model !== 'object' || typeof model.id !== 'string') return model
+    const meta = lookupModelMetadata(model.id)
+    if (meta === undefined) return model
+    const next = { ...model }
+    const fields = []
+    if ((typeof next.name !== 'string' || next.name.length === 0) && typeof meta.name === 'string') {
+      next.name = meta.name
+      fields.push('name')
+    }
+    if (missingPositive(next.contextWindow) && missingPositive(meta.contextWindow) === false) {
+      next.contextWindow = meta.contextWindow
+      fields.push('contextWindow')
+    }
+    if (missingPositive(next.maxTokens) && missingPositive(meta.maxTokens) === false) {
+      next.maxTokens = meta.maxTokens
+      fields.push('maxTokens')
+    }
+    if (missingInput(next.input) && Array.isArray(meta.input) && meta.input.length > 0) {
+      next.input = [...meta.input]
+      fields.push('input')
+    }
+    if (missingEfforts(next.reasoningEfforts)) {
+      if (meta.reasoning === false) {
+        next.reasoningEfforts = false
+        fields.push('reasoningEfforts')
+      } else if (meta.efforts !== undefined) {
+        next.reasoningEfforts = { ...meta.efforts }
+        fields.push('reasoningEfforts')
+      }
+    }
+    if (fields.length > 0) filled.push({ id: model.id, name: meta.name, fields })
+    return fields.length > 0 ? next : model
+  })
+  return { models: output, filled }
+}
+
+/** Metadata of the test channel models, for diagnostics and documentation. */
+export function catalogSummary(ids) {
+  return ids.map(id => ({ id, metadata: lookupModelMetadata(id) }))
+}
+
+export const __test = { snapshot, MODELS }

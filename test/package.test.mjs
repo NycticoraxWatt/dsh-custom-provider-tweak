@@ -4,8 +4,8 @@ import { readFile } from 'node:fs/promises'
 
 test('declares support for DSH 0.3.0-rc.4 and keeps the redistributable package contents', async () => {
   const manifest = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
-  assert.equal(manifest.name, 'dsh-custom-provider-settings')
-  assert.equal(manifest.version, '0.12.0')
+  assert.equal(manifest.name, 'dsh-custom-provider-tweak')
+  assert.equal(manifest.version, '0.13.0')
   assert.equal(manifest.license, 'MIT')
   assert.equal(manifest.engines.dsh, '^0.3.0-rc.4')
   assert.equal(manifest.engines.node, '^24.22.3 || >=26.13.1')
@@ -14,7 +14,7 @@ test('declares support for DSH 0.3.0-rc.4 and keeps the redistributable package 
   assert.equal(manifest.dsh.bundle.patch, './cordis.patch.yml')
   assert.equal(manifest.dsh.client.platform, 'web')
   assert.ok(manifest.dsh.client.inject.includes('@deepseek-ai/dsh-client-ui-settings-models'))
-  for (const file of ['client.js', 'request-headers.js', 'LICENSE', 'CHANGELOG.md']) {
+  for (const file of ['client.js', 'request-headers.js', 'rpm.js', 'model-catalog.js', 'model-catalog.json', 'LICENSE', 'CHANGELOG.md', 'THIRD_PARTY_NOTICES.md']) {
     assert.equal(manifest.files.includes(file), true, `${file} must ship in the package`)
   }
   assert.equal(manifest.files.some(file => file.endsWith('.tgz')), false)
@@ -34,8 +34,11 @@ test('keeps the native provider row unchanged and mounts only inside open editor
   assert.equal(client.includes('react-dom/client'), true)
   assert.equal(client.includes('window.__ModuleLoader__.load'), true)
   assert.equal(client.includes('@deepseek-ai/dsh-client-ui-primitives'), false)
-  assert.equal(client.includes('/dsh-custom-provider-settings/discover-models'), true)
-  assert.equal(client.includes('customProviderSettings/discoverModels'), true)
+  assert.equal(client.includes('/dsh-custom-provider-tweak/discover-models'), true)
+  assert.equal(client.includes("const REMOTE_NAMESPACE = 'customProviderTweak'"), true)
+  assert.equal(client.includes('${REMOTE_NAMESPACE}/discoverModels'), true)
+  assert.equal(client.includes("const SETTINGS_NAMESPACE = 'dsh-custom-provider-tweak'"), true)
+  assert.equal(client.includes('rpmMode'), true)
   assert.equal(client.includes("'compat', 'supportsDeveloperRole'"), true)
   assert.equal(client.includes('--dsw-alias-button-primary-fill'), true)
   assert.equal(client.includes('--dsw-alias-settings-card-fill'), true)

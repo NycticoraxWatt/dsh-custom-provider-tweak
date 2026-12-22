@@ -5,7 +5,7 @@ async function loadClient() {
   let definition
   globalThis.window = { __ModuleLoader__: { load(value) { definition = value } } }
   await import(`../client.js?test=${crypto.randomUUID()}`)
-  assert.equal(definition.id, 'dsh-custom-provider-settings')
+  assert.equal(definition.id, 'dsh-custom-provider-tweak')
   const React = {
     Fragment: Symbol('Fragment'),
     createElement(type, props, ...children) { return { type, props: { ...props, children } } },
@@ -123,7 +123,7 @@ test('registers into the DSH 0.3 Models slots with its locale and styles', async
   assert.equal(sessions[0].options.key, 'llm-pi-ai')
   assert.equal(typeof sessions[0].component, 'function')
   assert.equal(sessions[1].options.name, 'settings.models.footer')
-  assert.equal(sessions[1].options.id, 'dsh-custom-provider-settings.global-headers')
+  assert.equal(sessions[1].options.id, 'dsh-custom-provider-tweak.global-headers')
   assert.equal(sessions[1].options.order, 100)
   assert.equal(localeRegistration.namespace, 'settings.modelRequest')
   assert.equal(typeof localeRegistration.dictionaries.zh.save, 'string')
@@ -357,7 +357,7 @@ test('unsaved provider draft headers travel through the custom Remote for model 
   const request = { provider: 'relay', baseURL: 'https://relay.example/v1', api: 'openai-completions', apiKey: 'test-key' }
   const result = await remote.llm.discoverModels('llm-pi-ai', request, signal)
   assert.deepEqual(result, { ok: true, value: [{ id: 'draft-model' }] })
-  assert.deepEqual(rpcCalls[0], ['/api', 'customProviderSettings/discoverModels', { args: { request: {
+  assert.deepEqual(rpcCalls[0], ['/api', 'customProviderTweak/discoverModels', { args: { request: {
     ...request, headers: { 'User-Agent': 'draft/2.0', 'X-Route': 'relay' },
   } } }, signal])
   assert.equal(originalCalls.length, 0)
@@ -411,7 +411,7 @@ test('discovery hides RPC failures and supports the browser route as a fallback'
     const signal = new AbortController().signal
     const answer = await remote.llm.discoverModels('llm-pi-ai', { provider: 'relay', baseURL: 'https://relay.example/v1' }, signal)
     assert.deepEqual(answer, { ok: true, value: [{ id: 'http-model' }] })
-    assert.equal(requests[0].url, '/dsh-custom-provider-settings/discover-models')
+    assert.equal(requests[0].url, '/dsh-custom-provider-tweak/discover-models')
     assert.equal(requests[0].init.method, 'POST')
     assert.equal(requests[0].init.signal, signal)
     assert.deepEqual(JSON.parse(requests[0].init.body), {
@@ -549,4 +549,31 @@ test('recognises the native protocol select and renders only an invisible provid
   assert.equal(anchor.props.hidden, true)
   assert.equal(anchor.props['data-dsh-mrs-anchor'], 'relay')
   assert.equal(anchor.props['data-dsh-mrs-declared'], 'true')
+})
+
+test('per-provider RPM drafts validate and serialize into the tweak settings namespace', async () => {
+  const plugin = await loadClient()
+  const { validateRpmDraft, rpmOps, rpmDraft, rpmStatusLine } = plugin.__test
+  assert.equal(validateRpmDraft({ rpmMode: 'default' }), undefined)
+  assert.equal(validateRpmDraft({ rpmMode: 'auto' }), undefined)
+  assert.equal(validateRpmDraft({ rpmMode: 'manual', rpmValue: '30' }), undefined)
+  for (const rpmValue of ['', '0', '-1', '1.5', 'abc', '100001', ' 30x']) {
+    assert.equal(validateRpmDraft({ rpmMode: 'manual', rpmValue }).key, 'rpmValidation')
+  }
+  assert.deepEqual(rpmOps('relay', { rpmMode: 'manual', rpmValue: '30' }), [
+    { op: 'set', path: ['providerRpm', 'relay'], value: { mode: 'manual', rpm: 30 } },
+  ])
+  assert.deepEqual(rpmOps('relay', { rpmMode: 'auto', rpmValue: '' }), [
+    { op: 'set', path: ['providerRpm', 'relay'], value: { mode: 'auto' } },
+  ])
+  assert.deepEqual(rpmOps('relay', { rpmMode: 'default', rpmValue: '' }), [
+    { op: 'unset', path: ['providerRpm', 'relay'] },
+  ])
+  const view = { namespaces: [{ ns: 'dsh-custom-provider-tweak', value: { providerRpm: { relay: { mode: 'manual', rpm: 30 } } } }] }
+  assert.deepEqual(rpmDraft(view, 'relay'), { rpmMode: 'manual', rpmValue: '30' })
+  assert.deepEqual(rpmDraft(view, 'missing'), { rpmMode: 'default', rpmValue: '' })
+  const t = key => key
+  assert.match(rpmStatusLine({ mode: 'auto', learnedLimit: 2, source: '429', recentRequests: 0 }, t), /rpmStatusLearned/)
+  assert.match(rpmStatusLine({ mode: 'auto', learnedLimit: 2, source: '429', cooldownRemainingMs: 9000, count429: 1 }, t), /rpmStatusCooldown/)
+  assert.match(rpmStatusLine({ mode: 'auto', count429: 0 }, t), /rpmStatusUnknown/)
 })

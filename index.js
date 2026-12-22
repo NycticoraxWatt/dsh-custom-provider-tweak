@@ -2,21 +2,31 @@
 import z from '@deepseek-ai/schemastery'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import { installRequestHeaderBridge, runWithRequestHeaders } from './request-headers.js'
+import { configuredRpmPolicy, installRpmBridge, rpmStatus } from './rpm.js'
+import { enrichDiscoveredModels, enrichProviderModels } from './model-catalog.js'
 
-export const name = 'dsh-custom-provider-settings'
+export const name = 'dsh-custom-provider-tweak'
 export const inject = ['llm', 'settings']
 
-export const SETTINGS_NAMESPACE = 'dsh-custom-provider-settings'
+export const SETTINGS_NAMESPACE = 'dsh-custom-provider-tweak'
 const HTTP_TOKEN = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/
 const HeaderSchema = z.dict(z.string().pattern(/^[^\r\n]*$/).required(), z.string().pattern(HTTP_TOKEN))
+const RpmEntrySchema = z.object({
+  mode: z.union(['manual', 'auto']).required(),
+  rpm: z.number().min(1).max(100000),
+})
+const RpmSchema = z.dict(RpmEntrySchema)
 const SettingsSchema = z.object({
   globalHeaders: HeaderSchema.default({}),
+  providerRpm: RpmSchema.default({}),
 })
 export const Config = z.object({
   globalHeaders: HeaderSchema.default({}).volatile(),
+  providerRpm: RpmSchema.default({}).volatile(),
 })
 
-const DISCOVERY_PATH = '/dsh-custom-provider-settings/discover-models'
+const DISCOVERY_PATH = '/dsh-custom-provider-tweak/discover-models'
+const REMOTE_NAMESPACE = 'customProviderTweak'
 const MAX_BODY_BYTES = 128 * 1024
 
 function requestHeader(req, name) {
@@ -108,6 +118,18 @@ function requestHeaders(value) {
   return Object.fromEntries(entries)
 }
 
+function validateProviderRpm(value) {
+  for (const [provider, rawEntry] of Object.entries(objectOf(value))) {
+    stringField(provider, 'provider', true)
+    const entry = objectOf(rawEntry)
+    if (entry.mode === 'auto') continue
+    if (entry.mode !== 'manual') throw new RequestError('RPM mode must be "manual" or "auto"')
+    if (!Number.isInteger(entry.rpm) || entry.rpm < 1 || entry.rpm > 100000) {
+      throw new RequestError(`RPM for provider ${provider} must be an integer from 1 to 100000`)
+    }
+  }
+}
+
 function mergeHeaders(...sources) {
   const merged = new Map()
   for (const source of sources) {
@@ -153,8 +175,9 @@ async function discoverWithDraftHeaders(ctx, input, signal) {
   }
   const { request, headers, removeHeaders } = discoveryRequest(ctx, input)
   try {
-    return await runWithRequestHeaders(headers,
+    const models = await runWithRequestHeaders(headers,
       () => ctx.llm.discoverModels('llm-pi-ai', request, signal), removeHeaders)
+    return enrichDiscoveredModels(models)
   } catch {
     if (signal?.aborted) throw signal.reason
     throw new Error('model discovery failed')
@@ -165,20 +188,49 @@ class DraftModelDiscovery extends TypertRemoteService {
   static inject = ['llm', 'settings']
 
   constructor(ctx) {
-    super(ctx, 'customProviderSettings')
+    super(ctx, REMOTE_NAMESPACE)
     // Apply the public @Remote metadata in plain JavaScript, without a build step.
     // DSH 0.3 takes a TC39 decorator context here: the initializer marks this
     // instance's prototype, which remoteMethods() and the Gateway both read.
-    Remote(this.discoverModels, {
-      private: false,
-      static: false,
-      name: 'discoverModels',
-      addInitializer: initialize => initialize.call(this),
-    })
+    for (const method of ['discoverModels', 'enrichModels', 'getRpmStatus']) {
+      Remote(this[method], {
+        private: false,
+        static: false,
+        name: method,
+        addInitializer: initialize => initialize.call(this),
+      })
+    }
   }
 
   async discoverModels(request, signal) {
     return discoverWithDraftHeaders(this.ctx, request, signal)
+  }
+
+  async enrichModels(providerId, models) {
+    stringField(providerId, 'providerId')
+    if (!Array.isArray(models) || models.length > 500) {
+      throw new RequestError('models must be an array of at most 500 entries')
+    }
+    return enrichProviderModels(models)
+  }
+
+  async getRpmStatus(providerId) {
+    const live = rpmStatus(providerId)
+    if (live !== undefined) return live
+    const policy = configuredRpmPolicy(this.ctx.get?.('settings'), providerId)
+    if (policy === undefined) return null
+    return {
+      mode: policy.mode,
+      limit: policy.mode === 'manual' ? policy.rpm : undefined,
+      source: policy.mode === 'manual' ? 'manual' : undefined,
+      headerLimit: undefined,
+      learnedLimit: undefined,
+      cooldownRemainingMs: 0,
+      last429At: undefined,
+      lastStatus: undefined,
+      count429: 0,
+      recentRequests: 0,
+    }
   }
 }
 
@@ -218,22 +270,26 @@ export function apply(ctx) {
   const settings = ctx.get?.('settings') ?? ctx.settings
   if (typeof settings?.register === 'function') {
     settings.register(SETTINGS_NAMESPACE, SettingsSchema, {
-      base: { globalHeaders: {} },
-      validate: value => { requestHeaders(value.globalHeaders) },
+      base: { globalHeaders: {}, providerRpm: {} },
+      validate: value => {
+        requestHeaders(value.globalHeaders)
+        validateProviderRpm(value.providerRpm)
+      },
     })
   } else if (typeof settings?.configure === 'function') {
     ctx.effect(() => settings.configure({ auto: false }, ctx.fiber))
   }
   installRequestHeaderBridge(ctx)
+  installRpmBridge(ctx)
   if (typeof ctx.plugin === 'function') ctx.plugin(DraftModelDiscovery)
   if (typeof ctx.inject === 'function') {
     ctx.inject(['webServer'], webCtx => {
-      webCtx.effect(() => installDiscoveryRoute(webCtx), 'dsh-custom-provider-settings.discovery-route')
+      webCtx.effect(() => installDiscoveryRoute(webCtx), 'dsh-custom-provider-tweak.discovery-route')
     })
   } else if (ctx.webServer !== undefined) {
-    ctx.effect(() => installDiscoveryRoute(ctx), 'dsh-custom-provider-settings.discovery-route')
+    ctx.effect(() => installDiscoveryRoute(ctx), 'dsh-custom-provider-tweak.discovery-route')
   }
 }
 
-export { DISCOVERY_PATH }
-export const __test = { MAX_BODY_BYTES, DraftModelDiscovery, installDiscoveryRoute, isTrustedDiscoveryRequest }
+export { DISCOVERY_PATH, REMOTE_NAMESPACE }
+export const __test = { MAX_BODY_BYTES, DraftModelDiscovery, installDiscoveryRoute, isTrustedDiscoveryRequest, validateProviderRpm }

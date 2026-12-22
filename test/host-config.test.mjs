@@ -16,6 +16,18 @@ test('exports live global headers for Config-based Harness settings', async () =
   assert.match(patch, new RegExp(`- id: ${plugin.SETTINGS_NAMESPACE}(?:\\r?\\n|$)`))
 })
 
+test('declares volatile per-provider RPM settings and validates manual/auto entries', () => {
+  assert.deepEqual(plugin.Config({}).providerRpm.get(), {})
+  const config = plugin.Config({
+    providerRpm: { relay: { mode: 'manual', rpm: 30 }, free: { mode: 'auto' } },
+  })
+  assert.deepEqual(config.providerRpm.get(), { relay: { mode: 'manual', rpm: 30 }, free: { mode: 'auto' } })
+  assert.doesNotThrow(() => plugin.__test.validateProviderRpm({ relay: { mode: 'manual', rpm: 1 }, free: { mode: 'auto' } }))
+  assert.throws(() => plugin.__test.validateProviderRpm({ relay: { mode: 'manual', rpm: 0 } }), /integer from 1 to 100000/)
+  assert.throws(() => plugin.__test.validateProviderRpm({ relay: { mode: 'manual', rpm: 1.5 } }), /integer from 1 to 100000/)
+  assert.throws(() => plugin.__test.validateProviderRpm({ relay: { mode: 'off' } }), /RPM mode/)
+})
+
 test('rejects invalid persisted global headers before they reach fetch', () => {
   assert.equal(typeof plugin.Config, 'function')
   for (const globalHeaders of [
@@ -68,7 +80,7 @@ test('exposes draft model discovery through the transport-independent Remote ser
   })
   try {
     const service = new plugin.__test.DraftModelDiscovery(ctx)
-    assert.deepEqual(remoteMethods(service).map(({ method }) => method), ['discoverModels'])
+    assert.deepEqual(remoteMethods(service).map(({ method }) => method), ['discoverModels', 'enrichModels', 'getRpmStatus'])
     assert.deepEqual(await service.discoverModels({
       provider: 'relay', baseURL: 'https://example.test/v1', api: 'openai-completions',
       headers: { 'user-agent': 'draft/2.0' },

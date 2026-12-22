@@ -1,8 +1,8 @@
 /** Request-scoped header injection for llm-pi-ai model and discovery calls. */
 import { AsyncLocalStorage } from 'node:async_hooks'
 
-const RUNTIME_KEY = Symbol.for('dsh-custom-provider-settings.request-headers')
-const REMOVE_HEADERS = Symbol.for('dsh-custom-provider-settings.remove-headers')
+const RUNTIME_KEY = Symbol.for('dsh-custom-provider-tweak.request-headers')
+const REMOVE_HEADERS = Symbol.for('dsh-custom-provider-tweak.remove-headers')
 function objectOf(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value) ? value : {}
 }
@@ -15,7 +15,7 @@ const runtime = globalThis[RUNTIME_KEY] ??= {
   sequence: 0,
 }
 
-const SETTINGS_NAMESPACE = 'dsh-custom-provider-settings'
+const SETTINGS_NAMESPACE = 'dsh-custom-provider-tweak'
 
 /**
  * Run one host-side operation with explicit final request headers.
@@ -79,7 +79,7 @@ export function withHeaderOverrides(input, init, overrides, removeHeaders = []) 
 }
 
 function installFetchBridge(ctx) {
-  const token = Symbol('dsh-custom-provider-settings.fetch')
+  const token = Symbol('dsh-custom-provider-tweak.fetch')
   ctx.effect(() => {
     runtime.fetchEntries.set(token, true)
     if (runtime.fetch === undefined) {
@@ -99,7 +99,7 @@ function installFetchBridge(ctx) {
       if (globalThis.fetch === runtime.fetch.wrapped) globalThis.fetch = runtime.fetch.base
       runtime.fetch = undefined
     }
-  }, 'dsh-custom-provider-settings.fetch')
+  }, 'dsh-custom-provider-tweak.fetch')
 }
 
 function applyLatestDiscovery(target, state) {
@@ -136,7 +136,7 @@ function installDiscoveryBridge(ctx, settings) {
     installedWrapper: undefined,
   }
   runtime.discoveryTargets.set(target, state)
-  const token = Symbol('dsh-custom-provider-settings.discovery')
+  const token = Symbol('dsh-custom-provider-tweak.discovery')
   ctx.effect(() => {
     state.entries.set(token, { settings, sequence: ++runtime.sequence })
     applyLatestDiscovery(target, state)
@@ -145,7 +145,7 @@ function installDiscoveryBridge(ctx, settings) {
       applyLatestDiscovery(target, state)
       if (state.entries.size === 0) runtime.discoveryTargets.delete(target)
     }
-  }, 'dsh-custom-provider-settings.discovery')
+  }, 'dsh-custom-provider-tweak.discovery')
 }
 
 function scopedStream(context, next) {

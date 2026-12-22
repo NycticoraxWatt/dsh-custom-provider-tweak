@@ -29,7 +29,7 @@ function settingsWithGlobal(globalHeaders, providerHeaders = undefined) {
           user: { providers: { relay: { headers: providerHeaders } } },
         },
         {
-          ns: 'dsh-custom-provider-settings',
+          ns: 'dsh-custom-provider-tweak',
           value: { globalHeaders },
         },
       ]
@@ -305,7 +305,7 @@ test('concurrent model streams remain isolated and clearing global headers resto
   let globalHeaders = { 'User-Agent': 'global/1.0', 'X-Global': 'yes' }
   const settings = {
     describe: () => [
-      { ns: 'dsh-custom-provider-settings', value: { globalHeaders } },
+      { ns: 'dsh-custom-provider-tweak', value: { globalHeaders } },
       { ns: 'llm-pi-ai', user: { providers: { relay: { headers: { 'User-Agent': 'local/1.0', 'X-Local': 'yes' } } } } },
     ],
   }

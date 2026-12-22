@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.13.0 - 2026-12-22
+
+- Rename package, plugin, Cordis settings namespace, Remote namespace, and discovery route to `dsh-custom-provider-tweak` / `customProviderTweak`; old 0.12 namespace configuration is not migrated automatically.
+- Add per-provider RPM policy: default unlimited, manual rolling 60-second limiter, or auto-detect from standard response headers and `429`/`Retry-After` feedback; expose status through `getRpmStatus`.
+- Add built-in model metadata (2,470 entries) derived from cc-switch's reviewed Pi model/thinking profiles and models.dev; `enrichModels` fills missing name, context, max output, input modalities, and `reasoningEfforts` during native Save/Create without overwriting explicit values.
+- Model discovery enriches undisclosed context/output/input metadata before the native picker adopts candidates.
+- Add third-party notices for cc-switch and models.dev.
+
 ## 0.12.0 - 2026-12-22
 
 - Show provider headers and compatibility settings only inside the native edit/create form; collapsed provider rows look unchanged.

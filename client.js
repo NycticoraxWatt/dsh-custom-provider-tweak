@@ -1,5 +1,5 @@
 window.__ModuleLoader__.load({
-  id: 'dsh-custom-provider-settings',
+  id: 'dsh-custom-provider-tweak',
   factory: (require) => {
     const module = { exports: {} }
     const exports = module.exports
@@ -9,12 +9,13 @@ window.__ModuleLoader__.load({
     const { createElement: h, useEffect, useRef, useState } = React
     const { createRoot } = require('react-dom/client')
 
-    const SETTINGS_NAMESPACE = 'dsh-custom-provider-settings'
+    const SETTINGS_NAMESPACE = 'dsh-custom-provider-tweak'
     const PI_AI_NAMESPACE = 'llm-pi-ai'
     const LOCALE_NAMESPACE = 'settings.modelRequest'
-    const DISCOVERY_PATH = '/dsh-custom-provider-settings/discover-models'
+    const DISCOVERY_PATH = '/dsh-custom-provider-tweak/discover-models'
+    const REMOTE_NAMESPACE = 'customProviderTweak'
     const PROVIDER_KEY = 'llm-pi-ai'
-    const FOOTER_ID = 'dsh-custom-provider-settings.global-headers'
+    const FOOTER_ID = 'dsh-custom-provider-tweak.global-headers'
     const NEW_DRAFT_KEY = '@new'
     const SUBMIT_LABELS = new Set([
       '保存', '应用', 'Apply', 'Save', '创建提供商', '创建提供方', 'Create provider', 'Create Provider',
@@ -59,6 +60,22 @@ window.__ModuleLoader__.load({
       autoDetect: '自动检测',
       systemRole: '使用 system 角色发送系统提示词',
       systemRoleDesc: '通过 DSH 原生兼容配置，支持不接受 developer 角色的第三方接口。',
+      rpm: 'RPM 限制',
+      rpmDefault: '默认（不限制）',
+      rpmManual: '手动限制',
+      rpmAuto: '自动探测',
+      rpmPlaceholder: '每分钟请求数',
+      rpmDesc: '限制该提供方每分钟发起的模型请求数。留空或选择默认不限制；自动探测会按响应头与 429 反馈自适应。',
+      rpmValidation: '手动 RPM 必须是 1 到 100000 的整数。',
+      rpmStatusManual: '手动限制：{limit} RPM，最近一分钟已发起 {recent} 次。',
+      rpmStatusUnknown: '自动探测中：尚未观察到限流响应。',
+      rpmStatusLearned: '已自动探测：约 {limit} RPM（来源：{source}）。',
+      rpmStatusHeader: '响应头声明限制：{limit} RPM。',
+      rpmStatusCooldown: '限流冷却中，约 {seconds} 秒后恢复。',
+      rpmStatus429: '最近遇到过 429 限流。',
+      rpmSourceHeaders: '响应头',
+      rpmSource429: '429 自适应',
+      modelsAutoFilled: '已自动补全 {count} 个已知模型的缺失参数：{details}',
       save: '保存',
       saving: '保存中...',
       saved: '已保存',
@@ -88,6 +105,22 @@ window.__ModuleLoader__.load({
       autoDetect: 'Auto-detect',
       systemRole: 'Send system prompts with the system role',
       systemRoleDesc: 'Uses the native DSH compatibility setting for endpoints that reject the developer role.',
+      rpm: 'RPM limit',
+      rpmDefault: 'Default (unlimited)',
+      rpmManual: 'Manual limit',
+      rpmAuto: 'Auto-detect',
+      rpmPlaceholder: 'requests per minute',
+      rpmDesc: 'Caps model requests started per minute for this provider. Leave default for unlimited; auto-detect adapts from response headers and 429 feedback.',
+      rpmValidation: 'Manual RPM must be an integer from 1 to 100000.',
+      rpmStatusManual: 'Manual limit: {limit} RPM; {recent} request(s) in the last minute.',
+      rpmStatusUnknown: 'Auto-detect is watching: no rate-limit response observed yet.',
+      rpmStatusLearned: 'Auto-detected: about {limit} RPM (source: {source}).',
+      rpmStatusHeader: 'Response headers advertise a limit of {limit} RPM.',
+      rpmStatusCooldown: 'Rate-limit cooldown: about {seconds}s remaining.',
+      rpmStatus429: 'A 429 rate-limit response was observed recently.',
+      rpmSourceHeaders: 'response headers',
+      rpmSource429: '429 feedback',
+      modelsAutoFilled: 'Filled missing parameters for {count} known model(s): {details}',
       save: 'Save',
       saving: 'Saving...',
       saved: 'Saved',
@@ -249,6 +282,63 @@ window.__ModuleLoader__.load({
         : { op: 'set', path: ['globalHeaders'], value: headers }]
     }
 
+    function rpmDraftFromEntry(entry) {
+      const raw = objectOf(entry)
+      if (raw.mode === 'manual' && typeof raw.rpm === 'number' && Number.isFinite(raw.rpm)) {
+        return { rpmMode: 'manual', rpmValue: String(raw.rpm) }
+      }
+      if (raw.mode === 'auto') return { rpmMode: 'auto', rpmValue: '' }
+      return { rpmMode: 'default', rpmValue: '' }
+    }
+
+    function rpmDraft(view, providerId) {
+      const namespace = findNamespace(view, SETTINGS_NAMESPACE)
+      const entry = providerId ? objectOf(objectOf(namespace?.value).providerRpm)[providerId] : undefined
+      return rpmDraftFromEntry(entry)
+    }
+
+    function validateRpmDraft(draft) {
+      if (draft?.rpmMode === 'manual') {
+        const text = String(draft.rpmValue ?? '').trim()
+        const value = Number(text)
+        if (!/^\d+$/.test(text) || !Number.isInteger(value) || value < 1 || value > 100000) {
+          return { key: 'rpmValidation' }
+        }
+      }
+      return undefined
+    }
+
+    function rpmOps(providerId, draft) {
+      if (draft?.rpmMode === 'manual') {
+        return [{ op: 'set', path: ['providerRpm', providerId], value: { mode: 'manual', rpm: Number(draft.rpmValue) } }]
+      }
+      if (draft?.rpmMode === 'auto') {
+        return [{ op: 'set', path: ['providerRpm', providerId], value: { mode: 'auto' } }]
+      }
+      return [{ op: 'unset', path: ['providerRpm', providerId] }]
+    }
+
+    function rpmStatusLine(status, t) {
+      if (status === null || status === undefined) return undefined
+      const lines = []
+      if (status.mode === 'manual') {
+        lines.push(t('rpmStatusManual').replace('{limit}', String(status.limit ?? '')).replace('{recent}', String(status.recentRequests ?? 0)))
+      } else if (status.headerLimit !== undefined) {
+        lines.push(t('rpmStatusHeader').replace('{limit}', String(status.headerLimit)))
+      } else if (status.learnedLimit !== undefined) {
+        const source = status.source === '429' ? t('rpmSource429') : t('rpmSourceHeaders')
+        lines.push(t('rpmStatusLearned').replace('{limit}', String(status.learnedLimit)).replace('{source}', source))
+      } else {
+        lines.push(t('rpmStatusUnknown'))
+      }
+      if (status.cooldownRemainingMs > 0) {
+        lines.push(t('rpmStatusCooldown').replace('{seconds}', String(Math.ceil(status.cooldownRemainingMs / 1000))))
+      } else if (status.count429 > 0) {
+        lines.push(t('rpmStatus429'))
+      }
+      return lines.join(' ')
+    }
+
     function classTokens(element) {
       if (element === null || element === undefined) return []
       if (element.classList !== undefined && element.classList !== null) return [...element.classList]
@@ -295,7 +385,7 @@ window.__ModuleLoader__.load({
       return {
         id: '', name: '', api,
         defaultEffort: '', thinkingFormat: '', systemRole: false,
-        userAgent: '', headers: [],
+        userAgent: '', headers: [], rpmMode: 'default', rpmValue: '',
       }
     }
 
@@ -388,9 +478,10 @@ window.__ModuleLoader__.load({
       const creating = mode === 'create' || typeof providerId !== 'string' || providerId.length === 0
       const key = creating ? NEW_DRAFT_KEY : providerId
       const namespace = findNamespace(view, PI_AI_NAMESPACE)
+      const savedRpm = creating ? { rpmMode: 'default', rpmValue: '' } : rpmDraft(view, providerId)
       const savedDraft = creating
         ? emptyProviderDraft(readNativeApi(editorRoot) ?? 'openai-completions')
-        : namespace === undefined ? undefined : providerDraft(namespace, providerId)
+        : namespace === undefined ? undefined : { ...providerDraft(namespace, providerId), ...savedRpm }
       const [draft, setDraft] = useState(() => creating
         ? emptyProviderDraft(readNativeApi(editorRoot) ?? 'openai-completions')
         : savedDraft ?? emptyProviderDraft())
@@ -398,6 +489,7 @@ window.__ModuleLoader__.load({
         ?? (creating ? 'openai-completions' : savedDraft?.api ?? ''))
       const [open, setOpen] = useState(true)
       const [dirty, setDirty] = useState(false)
+      const [rpmStatus, setRpmStatus] = useState(undefined)
       const latest = useRef(draft)
       latest.current = draft
       const savedSignature = creating || savedDraft === undefined ? '' : JSON.stringify(savedDraft)
@@ -408,6 +500,23 @@ window.__ModuleLoader__.load({
 
       useEffect(() => manager.registerDraft(key, () => buildHeaders(latest.current)), [manager, key])
       useEffect(() => manager.registerEditor(key, () => latest.current), [manager, key])
+
+      useEffect(() => {
+        if (creating || draft.rpmMode === 'default' || typeof manager.getRpmStatus !== 'function') return undefined
+        let active = true
+        const poll = async () => {
+          try {
+            const status = await manager.getRpmStatus(providerId)
+            if (active) setRpmStatus(status)
+          } catch { /* status is diagnostic only */ }
+        }
+        void poll()
+        const timer = setInterval(poll, 4000)
+        return () => {
+          active = false
+          clearInterval(timer)
+        }
+      }, [manager, providerId, creating, draft.rpmMode])
 
       useEffect(() => {
         const root = editorRoot
@@ -432,6 +541,11 @@ window.__ModuleLoader__.load({
       }
       const validation = validateHeaderDraft(draft)
       const detail = validationDetail(validation, t)
+      const rpmValidation = validateRpmDraft(draft)
+      const rpmDetail = rpmValidation === undefined ? '' : t(rpmValidation.key)
+      const rpmStatusText = rpmStatus === undefined || creating || draft.rpmMode === 'default'
+        ? undefined
+        : rpmStatusLine(rpmStatus, t)
       const disabled = view?.writable !== true
 
       if (!creating && savedDraft === undefined) return null
@@ -446,6 +560,34 @@ window.__ModuleLoader__.load({
           h('span', { className: 'dsh-mrs-chevron', 'aria-hidden': 'true' }))),
         h('div', { className: 'dsh-mrs-fold-body', hidden: !open },
           h('p', { className: 'dsh-mrs-muted' }, t('providerSectionDesc')),
+          h('div', { className: 'dsh-mrs-rpm-block' },
+            h('div', { className: 'dsh-mrs-subhead' }, h('span', null, t('rpm'))),
+            h('div', { className: 'dsh-mrs-route-fields' },
+              h('label', { className: 'dsh-mrs-field' },
+                h('span', null, t('rpm')),
+                h('select', {
+                  value: draft.rpmMode, disabled,
+                  onChange: event => update({
+                    ...latest.current,
+                    rpmMode: event.target.value,
+                    ...(event.target.value === 'manual' ? {} : { rpmValue: '' }),
+                  }),
+                },
+                h('option', { value: 'default' }, t('rpmDefault')),
+                h('option', { value: 'manual' }, t('rpmManual')),
+                h('option', { value: 'auto' }, t('rpmAuto')))),
+              draft.rpmMode === 'manual'
+                ? h('label', { className: 'dsh-mrs-field' },
+                    h('span', null, t('rpmPlaceholder')),
+                    h('input', {
+                      type: 'number', min: 1, max: 100000, step: 1,
+                      value: draft.rpmValue, placeholder: t('rpmPlaceholder'), disabled,
+                      onChange: event => update({ ...latest.current, rpmValue: event.target.value }),
+                    }))
+                : null),
+            h('p', { className: 'dsh-mrs-muted' }, t('rpmDesc')),
+            rpmStatusText === undefined ? null : h('p', { className: 'dsh-mrs-muted', role: 'status' }, rpmStatusText),
+            rpmDetail ? h('p', { className: 'dsh-mrs-error', role: 'alert' }, rpmDetail) : null),
           h('div', { className: 'dsh-mrs-route-fields' },
             h('label', { className: 'dsh-mrs-field' },
               h('span', null, t('defaultEffort')),
@@ -591,7 +733,7 @@ window.__ModuleLoader__.load({
         try {
           if (typeof connection?.rpc?.call === 'function') {
             const response = await connection.rpc.call(
-              '/api', 'customProviderSettings/discoverModels', { args: { request: payload } }, signal,
+              '/api', `${REMOTE_NAMESPACE}/discoverModels`, { args: { request: payload } }, signal,
             )
             if (!response?.ok) throw new Error(response?.error?.message || 'model discovery failed')
             return { ok: true, value: Array.isArray(response.value) ? response.value : [] }
@@ -663,9 +805,18 @@ window.__ModuleLoader__.load({
           pending = manager.pendingForProvider(providerIdForOps(ops))
           if (pending !== undefined) pending.inFlight = true
         }
+        let callArgs = args
+        let autoFilled = []
+        if (pending !== undefined && typeof manager.enrichProviderOps === 'function') {
+          try {
+            const enriched = await manager.enrichProviderOps(ops)
+            callArgs = [ns, enriched.ops, ...args.slice(2)]
+            autoFilled = enriched.filled
+          } catch { /* model metadata is optional */ }
+        }
         let response
         try {
-          response = await original.apply(receiver, args)
+          response = await original.apply(receiver, callArgs)
         } catch (error) {
           if (pending !== undefined) {
             pending.inFlight = false
@@ -674,7 +825,10 @@ window.__ModuleLoader__.load({
           throw error
         }
         if (pending !== undefined) {
-          if (response?.ok) await manager.flushNativeSave(pending, pending.providerId)
+          if (response?.ok) {
+            await manager.flushNativeSave(pending, pending.providerId)
+            if (autoFilled.length > 0) manager.notify({ kind: 'modelsAutoFilled', filled: autoFilled })
+          }
           else {
             pending.inFlight = false
             manager.clearPending(pending)
@@ -811,7 +965,7 @@ window.__ModuleLoader__.load({
         if (draft === undefined) return
         const nativeApi = readNativeApi(editorRoot)
         const snapshot = nativeApi === undefined ? draft : { ...draft, api: nativeApi }
-        if (validateHeaderDraft(snapshot) !== undefined) {
+        if (validateHeaderDraft(snapshot) !== undefined || validateRpmDraft(snapshot) !== undefined) {
           event.preventDefault()
           event.stopImmediatePropagation()
           event.stopPropagation()
@@ -835,6 +989,10 @@ window.__ModuleLoader__.load({
         document.addEventListener('click', onClick, true)
         stopNotices = manager.subscribeNotices((notice) => {
           if (notice.kind === 'saveFailed') showToast(`${t('saveFailed')}: ${notice.message}`, true)
+          if (notice.kind === 'modelsAutoFilled') {
+            const details = notice.filled.map(item => `${item.id} (${item.fields.join(', ')})`).join('; ')
+            showToast(t('modelsAutoFilled').replace('{count}', String(notice.filled.length)).replace('{details}', details), false)
+          }
         })
         scan()
         return () => {
@@ -956,6 +1114,7 @@ window.__ModuleLoader__.load({
         pending.timer = undefined
         try {
           await update(PI_AI_NAMESPACE, () => extensionOps({ ...pending.draft, id: providerId }))
+          await update(SETTINGS_NAMESPACE, () => rpmOps(providerId, pending.draft))
         } catch (error) {
           notify({ kind: 'saveFailed', message: messageOf(error) })
         } finally {
@@ -1016,9 +1175,57 @@ window.__ModuleLoader__.load({
         throw new Error(lastError?.message || 'save failed')
       }
 
+      const callRemote = async (method, args) => {
+        if (typeof connection?.rpc?.call !== 'function') return undefined
+        const response = await connection.rpc.call('/api', `${REMOTE_NAMESPACE}/${method}`, { args })
+        return response?.ok ? response.value : undefined
+      }
+
+      const getRpmStatus = async providerId => (await callRemote('getRpmStatus', { providerId })) ?? undefined
+
+      const enrichProviderOps = async (ops) => {
+        if (!Array.isArray(ops) || typeof connection?.rpc?.call !== 'function') return { ops, filled: [] }
+        let providerId = ''
+        let models
+        let shape
+        for (const op of ops) {
+          if (op?.op !== 'set' || !Array.isArray(op.path)) continue
+          if (op.path.length === 2 && op.path[0] === 'providers' && typeof op.path[1] === 'string'
+            && Array.isArray(op.value?.models)) {
+            providerId = op.path[1]
+            models = op.value.models
+            shape = 'provider'
+            break
+          }
+          if (op.path.length === 3 && op.path[0] === 'providers' && op.path[2] === 'models'
+            && typeof op.path[1] === 'string' && Array.isArray(op.value)) {
+            providerId = op.path[1]
+            models = op.value
+            shape = 'models'
+            break
+          }
+        }
+        if (!providerId || !Array.isArray(models)) return { ops, filled: [] }
+        const result = await callRemote('enrichModels', { providerId, models })
+        if (!result || !Array.isArray(result.models)) return { ops, filled: [] }
+        const nextOps = ops.map((op) => {
+          if (shape === 'provider' && op.op === 'set' && op.path?.length === 2
+            && op.path[0] === 'providers' && op.path[1] === providerId) {
+            return { ...op, value: { ...op.value, models: result.models } }
+          }
+          if (shape === 'models' && op.op === 'set' && op.path?.length === 3
+            && op.path[0] === 'providers' && op.path[1] === providerId && op.path[2] === 'models') {
+            return { ...op, value: result.models }
+          }
+          return op
+        })
+        return { ops: nextOps, filled: Array.isArray(result.filled) ? result.filled : [] }
+      }
+
       const api = {
         start, ensure, refresh, subscribe, subscribeNotices, update,
         registerDraft, registerEditor, getEditorDraft,
+        getRpmStatus, enrichProviderOps, notify,
         pendingEntries, pendingForProvider, armNativeSave, completeNativeSave, flushNativeSave, clearPending,
         current: () => view,
         drafts, editors,
@@ -1062,7 +1269,7 @@ window.__ModuleLoader__.load({
 
     function installStyles() {
       const style = document.createElement('style')
-      style.dataset.plugin = 'dsh-custom-provider-settings'
+      style.dataset.plugin = 'dsh-custom-provider-tweak'
       style.textContent = `
         .dsh-mrs-anchor{display:none!important}
         .dsh-mrs-editor-host{container-name:dsh-mrs;container-type:inline-size;display:flex;flex-direction:column;gap:12px;padding-top:12px;border-top:0.5px solid var(--dsw-alias-border-l2)}
@@ -1088,6 +1295,7 @@ window.__ModuleLoader__.load({
         .dsh-mrs-user-agent-controls select{width:100%;max-width:none}
         .dsh-mrs-header-list{display:flex;flex-direction:column;gap:6px}
         .dsh-mrs-header-row{display:grid;grid-template-columns:minmax(120px,.7fr) minmax(160px,1.3fr) 28px;gap:6px;align-items:center}
+        .dsh-mrs-rpm-block{display:flex;flex-direction:column;gap:8px}
         .dsh-mrs-route-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
         .dsh-mrs-compat-check{display:flex;align-items:flex-start;gap:8px;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px;font-weight:400}
         .dsh-mrs-compat-check input{flex:none;width:16px;height:16px;margin:1px 0 0;accent-color:var(--dsw-alias-button-primary-fill)}
@@ -1124,8 +1332,8 @@ window.__ModuleLoader__.load({
       const remote = ctx.get?.('remote') ?? ctx.remote
       const connection = ctx.get?.('connection') ?? ctx.connection
       const t = locale.bind(LOCALE_NAMESPACE)
-      ctx.effect(() => locale.register(LOCALE_NAMESPACE, { zh, en }), 'dsh-custom-provider-settings: locale')
-      ctx.effect(() => installStyles(), 'dsh-custom-provider-settings: styles')
+      ctx.effect(() => locale.register(LOCALE_NAMESPACE, { zh, en }), 'dsh-custom-provider-tweak: locale')
+      ctx.effect(() => installStyles(), 'dsh-custom-provider-tweak: styles')
       const writeState = { internal: 0 }
       const manager = createManager({ remote, connection, writeState })
       const editorBridge = createEditorBridge({ manager, t })
@@ -1135,8 +1343,8 @@ window.__ModuleLoader__.load({
       ctx.slots.inject('settings.models.footer', () => ctx.slots.register({
         name: 'settings.models.footer', id: FOOTER_ID, order: 100,
       }, () => h(GlobalHeadersPanel, { manager, t })))
-      ctx.effect(() => manager.start(), 'dsh-custom-provider-settings: models integration')
-      ctx.effect(() => editorBridge.start(), 'dsh-custom-provider-settings: editor integration')
+      ctx.effect(() => manager.start(), 'dsh-custom-provider-tweak: models integration')
+      ctx.effect(() => editorBridge.start(), 'dsh-custom-provider-tweak: editor integration')
     }
 
     exports.apply = apply
@@ -1146,6 +1354,7 @@ window.__ModuleLoader__.load({
       PROVIDER_KEY,
       SETTINGS_NAMESPACE,
       PI_AI_NAMESPACE,
+      REMOTE_NAMESPACE,
       THINKING_FORMATS,
       NEW_DRAFT_KEY,
       createManager,
@@ -1167,6 +1376,10 @@ window.__ModuleLoader__.load({
       buildHeaders,
       buildGlobalHeaders,
       validateHeaderDraft,
+      rpmDraft,
+      validateRpmDraft,
+      rpmOps,
+      rpmStatusLine,
       HeaderFields,
       ProviderExtension,
       ProviderExtensionEditor,

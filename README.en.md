@@ -1,8 +1,8 @@
 # Custom provider settings for DeepSeek Harness (0.3 adaptation)
 
-A community fork of [supersealwqas/dsh-custom-provider-settings](https://github.com/supersealwqas/dsh-custom-provider-settings) (MIT), adapted for **DeepSeek Harness `0.3.0-rc.4`** and maintained at [NycticoraxWatt/dsh-custom-provider-tweak](https://github.com/NycticoraxWatt/dsh-custom-provider-tweak). The repository uses `tweak` to distinguish it from upstream; the npm package name, plugin name, and configuration namespace remain `dsh-custom-provider-settings` so existing profile configuration keeps working.
+A community fork of [supersealwqas/dsh-custom-provider-settings](https://github.com/supersealwqas/dsh-custom-provider-settings) (MIT), adapted for **DeepSeek Harness `0.3.0-rc.4`** and maintained at [NycticoraxWatt/dsh-custom-provider-tweak](https://github.com/NycticoraxWatt/dsh-custom-provider-tweak). The repository uses `tweak` to distinguish it from upstream. From 0.13.0 the package name, plugin name, Cordis settings namespace, Remote namespace, and discovery route are all `dsh-custom-provider-tweak`.
 
-Version **0.12.0** is distributed from GitHub and a GitHub Release TGZ. **This fork is not published on npm.** The same-named npm package is upstream `0.10.0`, which targets DSH `0.2.2` and is not this adaptation.
+Version **0.13.0** is distributed from GitHub and a GitHub Release TGZ. **This fork is not published on npm.** Since 0.13.0 the package name, plugin name, Cordis settings namespace, Remote namespace, and discovery route are all `dsh-custom-provider-tweak` (the Remote namespace is `customProviderTweak`). Uninstall the 0.12 package before installing this version.
 
 > Compatibility baseline: DSH `0.3.0-rc.4`. If you still run DSH `0.2.2`, use upstream `0.10.0` instead.
 
@@ -18,6 +18,10 @@ Version **0.12.0** is distributed from GitHub and a GitHub Release TGZ. **This f
 - **Fetch available models** uses the current edit/create form's unsaved local header draft for that request. Saved global headers are also applied. Discovery goes through the plugin's own Host Remote, so neither Desktop nor Web needs a separate local HTTP service.
 - Writes are path-addressed and only touch the fields owned by this plugin. They do not rebuild or overwrite `models`, model capabilities, key references, or other native fields.
 - Styling uses DSH design tokens (`--dsw-radius-*`, `--dsw-alias-settings-card-*`, native button/input/border/text tokens) and supports both light and dark themes.
+- Per-provider **RPM limiting**: default/unlimited, a manual 1–100000 RPM cap with a rolling 60-second queue, or **auto-detect**. Auto mode reads standard request-limit response headers, or conservatively learns from `429` / `Retry-After` feedback and observed successful requests, then queues until the cooldown ends.
+- A built-in metadata table (2400+ entries) derived from reviewed [cc-switch](https://github.com/farion1231/cc-switch) Pi model/thinking profiles and public [models.dev](https://models.dev/) data. When the native **Save/Create provider** action runs, missing model `name`, `contextWindow`, `maxTokens`, `input` (text/image only in DSH), and `reasoningEfforts` are filled automatically; existing user values are preserved. Model discovery also fills undisclosed context/output/input values before the native picker receives them.
+
+> Auto-detect note: the test channel `https://api-direct.27api.com/v1` returned no standard rate-limit headers on success, but returned `429`, `Retry-After`, and `rate_limit_exceeded` (`group`/`user requests-per-minute limit exceeded`). Auto mode therefore cools down using `Retry-After` and estimates a conservative cap from successful requests; a first burst may still receive one 429. Set a manual RPM when the limit is known. A group-shared quota can make the learned value only a safe lower bound.
 
 ### Native model controls replace the duplicate editor
 
@@ -29,19 +33,19 @@ Fully quit the target DeepSeek Harness instance first, install into the matching
 
 ### Option 1: Release TGZ (recommended)
 
-Download `dsh-custom-provider-settings-0.12.0.tgz` from [this repository's Releases](https://github.com/NycticoraxWatt/dsh-custom-provider-tweak/releases/latest).
+Download `dsh-custom-provider-tweak-0.13.0.tgz` from [this repository's Releases](https://github.com/NycticoraxWatt/dsh-custom-provider-tweak/releases/latest).
 
 For Desktop, use the CLI bundled with the application (adjust the path if installed elsewhere):
 
 ```powershell
 $desktopCli = 'C:\Program Files\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd'
-& $desktopCli plugin --profile desktop add (Resolve-Path .\dsh-custom-provider-settings-0.12.0.tgz).Path
+& $desktopCli plugin --profile desktop add (Resolve-Path .\dsh-custom-provider-tweak-0.13.0.tgz).Path
 ```
 
 For Web with the CLI:
 
 ```powershell
-npx --yes -p @deepseek-ai/dsh@0.3.0-rc.4 dsh plugin --profile web add (Resolve-Path .\dsh-custom-provider-settings-0.12.0.tgz).Path
+npx --yes -p @deepseek-ai/dsh@0.3.0-rc.4 dsh plugin --profile web add (Resolve-Path .\dsh-custom-provider-tweak-0.13.0.tgz).Path
 ```
 
 ### Option 2: Install from GitHub source
@@ -61,7 +65,7 @@ npm ci
 npm test
 New-Item -ItemType Directory -Force .\dist | Out-Null
 npm pack --pack-destination .\dist
-& $desktopCli plugin --profile desktop add (Resolve-Path .\dist\dsh-custom-provider-settings-0.12.0.tgz).Path
+& $desktopCli plugin --profile desktop add (Resolve-Path .\dist\dsh-custom-provider-tweak-0.13.0.tgz).Path
 ```
 
 When testing a rebuilt package at the same version, use a fresh filename or uninstall the previous package first so the package manager does not reuse its cached tarball.
@@ -69,7 +73,7 @@ When testing a rebuilt package at the same version, use a fresh filename or unin
 ### Uninstall
 
 ```powershell
-& $desktopCli plugin --profile desktop remove dsh-custom-provider-settings
+& $desktopCli plugin --profile desktop remove dsh-custom-provider-tweak
 ```
 
 ## Usage
@@ -87,17 +91,33 @@ The **Custom model API** creation form shows **Request headers & compatibility**
 
 Global headers affect every model provider route. Local overrides, default reasoning level, and compatibility settings appear only in the edit/create form of saved, hand-declared providers tagged **Custom**.
 
+### RPM limit
+
+The provider editor/creation form exposes **RPM limit** under **Request headers & compatibility**:
+
+- **Default (unlimited)** removes the per-provider RPM entry and does not queue.
+- **Manual limit** accepts an integer 1–100000. Model streams for that provider share a rolling 60-second window; excess streams wait for the window to release.
+- **Auto-detect** starts unlimited until evidence arrives. It adopts standard headers such as `x-ratelimit-limit-requests` or `anthropic-ratelimit-requests-limit`; without them it learns from `429`, `Retry-After`, and successful responses. The editor shows the learned RPM, cooldown seconds, or recent 429 state. Limiting applies to model streams only, not discovery probes.
+
+### Known-model parameter auto-fill
+
+The native editor still allows manual configuration. When a known model (for example `z-ai/glm-5.3-flash`, `moonshotai/kimi-k3.1-pro`, `minimaxai/minimax-m3.1-flash`, `stepfun-ai/step-5-preview`, `qwen/qwen4-35b-a3b`) is entered or adopted from discovery, clicking the native **Save/Create provider** fills missing `name`, `contextWindow`, `maxTokens`, `input`, and `reasoningEfforts` and shows a summary toast. Explicit user values (including `reasoningEfforts: false`) are kept. The catalog ships in `model-catalog.json`; attribution is in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
 ## Stored configuration
 
-The adapter keeps upstream `0.10.0`-compatible field names. DSH `0.3.0-rc.4` stores user overrides in the profile's `cordis.patch.yml`:
+DSH `0.3.0-rc.4` stores user overrides in the profile's `cordis.patch.yml`:
 
 ```yaml
-- id: dsh-custom-provider-settings
-  name: dsh-custom-provider-settings
+- id: dsh-custom-provider-tweak
+  name: dsh-custom-provider-tweak
   config:
     globalHeaders:
       User-Agent: my-global-client/1.0
       X-Global: all-models
+    providerRpm:
+      my-relay:
+        mode: manual
+        rpm: 20
 
 - id: llm-pi-ai
   name: '@deepseek-ai/dsh-llm-pi-ai'
@@ -119,6 +139,8 @@ The adapter keeps upstream `0.10.0`-compatible field names. DSH `0.3.0-rc.4` sto
           - id: example-model
             name: Example
             input: [text, image]
+            contextWindow: 1000000
+            maxTokens: 131072
             reasoningEfforts:
               low: low
               medium: medium
@@ -142,16 +164,20 @@ The `User-Agent` field offers these presets and also accepts arbitrary free-form
 - The native Save/Create action is bridged through `remote.settings.mutate` so plugin fields are committed alongside native fields. When only plugin fields changed, they are written after the native Save successfully closes the editor. Native validation failures and Cancel do not save plugin drafts.
 - Styling now uses DSH theme tokens throughout; hard-coded foreground colors that were unreadable in dark mode are gone, and card radii/depth follow native provider cards.
 - The Host draft-discovery Remote was updated to the `0.3` TC39 decorator context. Its actual network path was verified against a running `0.3.0-rc.4` Host.
-- Only headers, `reasoning`, `compat.thinkingFormat`, and `compat.supportsDeveloperRole` are written. The plugin never writes `models`.
+- Renamed the package, plugin, Cordis settings namespace, Remote namespace, and discovery route to `dsh-custom-provider-tweak` / `customProviderTweak`. Old `dsh-custom-provider-settings` configuration is not migrated automatically; re-enter or move it to the new namespace.
+- Added `rpm.js` for per-provider rolling-window limiting, standard rate-limit header parsing, `429`/`Retry-After` adaptive learning, and the Host `getRpmStatus` Remote.
+- Added `model-catalog.js`/`model-catalog.json` for known-model metadata and the Host `enrichModels` Remote; the native save bridge fills missing model fields before writing.
+- Headers, `reasoning`, `compat.thinkingFormat`, and `compat.supportsDeveloperRole` remain the provider-extension paths. Model auto-fill only fills missing fields and preserves existing configuration.
 - Model input types and per-model `reasoningEfforts` belong to the native DSH editor; the duplicate upstream UI was removed.
 - Upstream's npm `publishConfig` was removed so this fork cannot accidentally publish under the occupied upstream npm name.
 
 ## Verification
 
-- 35 automated tests pass against the dependencies resolved for DSH `0.3.0-rc.4` (Cordis `4.2.1`, `dsh-typert-protocol 0.3.0-rc.4`, Schemastery `3.20.1`). They cover Host config validation, request-header injection, edit/create draft discovery, native-save bridging, revision-aware writes and conflict retry, descriptor restoration, and cleanup.
+- 47 automated tests pass against the dependencies resolved for DSH `0.3.0-rc.4` (Cordis `4.2.1`, `dsh-typert-protocol 0.3.0-rc.4`, Schemastery `3.20.1`). They cover Host config validation, request-header injection, edit/create draft discovery, native-save bridging, RPM rolling-window/auto-learning/fetch observation, known-model enrichment, revision-aware writes and conflict retry, descriptor restoration, and cleanup.
 - An isolated `web` profile created with DSH `0.3.0-rc.4`'s own CLI and linked to the development package was checked in real light and dark pages: collapsed rows show no plugin area; the extension appears inside edit and create forms with native matching colors, radii, inputs, and buttons.
 - Live checks covered: an extension-only edit saved and restored by native Save; a combined native display-name and extension edit saved together while preserving `models`; an invalid header blocked native Save; native Cancel discarded drafts; creating a custom provider saved headers, default level, `thinkingFormat`, and `supportsDeveloperRole` with the native Create button and restored them on reopen.
-- A local mock `/v1/models` endpoint confirmed that creation-form discovery went through `customProviderSettings/discoverModels` and received the unsaved `User-Agent: new-draft/1.0`, `X-New: new-value`, and the saved global header. Edit-form discovery also used its unsaved draft.
+- A local mock `/v1/models` endpoint confirmed that creation-form discovery went through `customProviderTweak/discoverModels` and received the unsaved `User-Agent: new-draft/1.0`, `X-New: new-value`, and the saved global header. Edit-form discovery also used its unsaved draft.
+- The test channel was probed directly: `GET /v1/models` returned five models and no standard rate-limit headers; a bounded concurrent burst returned `429`, `Retry-After: 9`, and `rate_limit_exceeded` (`group`/`user requests-per-minute limit exceeded`). Auto mode therefore prefers standard headers and otherwise learns conservatively from 429 feedback. In an isolated DSH page we verified the renamed package loads, manual/auto RPM configuration saves, and creating `z-ai/glm-5.3-flash` auto-filled context/output/input/thinking levels with a summary toast.
 - The real desktop GUI was not restarted as part of automation. Desktop and Web share the Web client packages and Host Remote contract targeted by this adaptation. Back up the desktop profile before installing if desired.
 
 ## License and attribution
@@ -161,5 +187,6 @@ This project remains under the **MIT License**; see [LICENSE](LICENSE). The orig
 - Copyright (c) 2026 supersealwqas
 - Copyright (c) 2026 JuneLearn (upstream credits part of its reasoning-level client logic to [JuneLearn/dsh-reasoning-settings](https://github.com/JuneLearn/dsh-reasoning-settings))
 - Copyright (c) 2026 NycticoraxWatt (DSH 0.3 adaptation)
+- Model catalog derived from [farion1231/cc-switch](https://github.com/farion1231/cc-switch) (MIT, Copyright (c) 2025 Jason Young) Pi model/thinking profiles and [models.dev](https://models.dev/) (MIT, Copyright (c) 2025 models.dev) public model data. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 When redistributing source, packages, or modified versions, keep the copyright and MIT permission notices in LICENSE. See [CHANGELOG.md](CHANGELOG.md) for adaptation details.
