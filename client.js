@@ -1057,6 +1057,26 @@ window.__ModuleLoader__.load({
       return undefined
     }
 
+    /** Read the native retry-policy draft so a same-session native edit is not overwritten. */
+    function findNativeRetryEditor(editorRoot) {
+      if (editorRoot === null || editorRoot === undefined || typeof editorRoot.querySelectorAll !== 'function') return undefined
+      for (const node of editorRoot.querySelectorAll('[role="group"]')) {
+        let fiber = currentReactFiber(node)
+        while (fiber !== undefined && fiber !== null) {
+          const props = fiber.memoizedProps
+          if (props !== null && typeof props === 'object'
+            && typeof props.onChange === 'function'
+            && props.defaults !== null && typeof props.defaults === 'object'
+            && typeof props.defaults.branch === 'function'
+            && Object.hasOwn(props, 'policy')) {
+            return { policy: props.policy, defaults: props.defaults, onChange: props.onChange }
+          }
+          fiber = fiber.return
+        }
+      }
+      return undefined
+    }
+
     /**
      * Merge only the catalog's reasoning levels into the native draft. Other
      * auto-filled fields stay a Save-time concern so live editing never rewrites
@@ -1246,7 +1266,17 @@ window.__ModuleLoader__.load({
         const draft = manager.getEditorDraft(context.key)
         if (draft === undefined) return
         const nativeApi = readNativeApi(editorRoot)
-        const snapshot = nativeApi === undefined ? draft : { ...draft, api: nativeApi }
+        const snapshot = { ...draft, ...(nativeApi === undefined ? {} : { api: nativeApi }) }
+        const nativeRetry = findNativeRetryEditor(editorRoot)
+        if (nativeRetry !== undefined) {
+          const policy = objectOf(nativeRetry.policy)
+          const keys = Object.keys(policy)
+          snapshot.retryMode = typeof policy.mode === 'string'
+            ? policy.mode
+            : typeof nativeRetry.defaults.mode === 'string' ? nativeRetry.defaults.mode : snapshot.retryMode
+          snapshot.retryUserPolicy = keys.length > 0
+          snapshot.retryCustomized = keys.some(key => key !== 'mode' && key !== 'maxRetries')
+        }
         if (validateHeaderDraft(snapshot) !== undefined
           || validateRpmDraft(snapshot) !== undefined
           || validateRetryDraft(snapshot) !== undefined) {
@@ -1664,6 +1694,7 @@ window.__ModuleLoader__.load({
       providerIdForOps,
       resolveEditorContext,
       findNativeModelEditor,
+      findNativeRetryEditor,
       applyReasoningAutofill,
       hasClassSuffix,
       findEditorRoot,

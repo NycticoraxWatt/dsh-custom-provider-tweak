@@ -739,6 +739,24 @@ test('reads the current React tree after the native model list re-renders', asyn
   assert.equal(found.onChange, onChange)
 })
 
+test('finds the native retry editor so same-session retry changes are respected', async () => {
+  const plugin = await loadClient()
+  const { findNativeRetryEditor } = plugin.__test
+  const policy = { mode: 'normal', maxRetries: 12 }
+  const defaults = { mode: 'normal', branch: () => undefined }
+  const onChange = () => {}
+  const node = {}
+  node.__reactFiber$test = {
+    memoizedProps: { model: {} },
+    return: { memoizedProps: { policy, defaults, onChange }, return: null },
+  }
+  const root = { querySelectorAll: selector => selector === '[role="group"]' ? [node] : [] }
+  const found = findNativeRetryEditor(root)
+  assert.equal(found.policy, policy)
+  assert.equal(found.defaults, defaults)
+  assert.equal(found.onChange, onChange)
+})
+
 test('manager live enrichment calls the custom remote with the saved model list', async () => {
   const plugin = await loadClient()
   const { createManager } = plugin.__test
