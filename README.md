@@ -1,31 +1,40 @@
 # DSH 自定义模型提供方设置插件（0.4 适配版）
 
-面向 **DeepSeek Harness `0.4.0-rc.1`** 的社区适配分支。为自定义模型提供方配置请求头、默认思考等级和 OpenAI 协议兼容项，并在模型设置页底部配置全局请求头。提供方设置只在点击“编辑”或创建自定义提供方时显示在原生配置表单内部，折叠的提供方行保持 Harness 原样。
+面向 **DeepSeek Harness `0.4.0-rc.1`** 的社区维护版本。为自定义模型提供方配置请求头、默认思考等级、每提供方重试次数与超时，以及 OpenAI 协议兼容项，并在模型设置页底部配置全局请求头。提供方设置只在点击“编辑”或创建自定义提供方时显示在原生配置表单内部，折叠的提供方行保持 Harness 原样。
 
-本仓库 [NycticoraxWatt/dsh-custom-provider-tweak](https://github.com/NycticoraxWatt/dsh-custom-provider-tweak) 由 [NycticoraxWatt](https://github.com/NycticoraxWatt) 维护，改编自 [supersealwqas/dsh-custom-provider-settings](https://github.com/supersealwqas/dsh-custom-provider-settings)（MIT）。从 **0.13.0** 起，npm 包名、插件名、Cordis 配置命名空间、Remote 命名空间和 discovery 路由统一改为 `dsh-custom-provider-tweak`；从 0.12.0 升级时请卸载旧包并重新安装。本分支**没有发布到 npm**。
+本仓库 [NycticoraxWatt/dsh-custom-provider-tweak](https://github.com/NycticoraxWatt/dsh-custom-provider-tweak) 由 [NycticoraxWatt](https://github.com/NycticoraxWatt) 维护，基于 [supersealwqas/dsh-custom-provider-settings](https://github.com/supersealwqas/dsh-custom-provider-settings)（MIT）改编；部分思考等级客户端逻辑参考 [JuneLearn/dsh-reasoning-settings](https://github.com/JuneLearn/dsh-reasoning-settings)，内置模型目录和思考档位参考 [cc-switch](https://github.com/farion1231/cc-switch) 与 [models.dev](https://models.dev/)。插件名、包名与 Cordis 配置命名空间为 `dsh-custom-provider-tweak`。本分支**没有发布到 npm**。
 
 > 兼容范围：本分支以 DSH `0.4.0-rc.1` 为验证基线。仍在使用 DSH `0.3.0-rc.4` 的用户请安装本分支 `0.13.1`，DSH `0.2.2` 用户请安装上游 `0.10.0`，不要混用本分支。
 
 ## 这个适配版提供什么
 
 - 在“设置 → 模型”底部提供**全局模型请求头**卡片，可填写 `User-Agent`（含预设）及任意其他请求头；清空后恢复 Harness 原有请求头行为。
-- 点击自定义提供方的**编辑**按钮，或在“添加模型提供商 → 自定义模型 API”中创建提供方时，在原生配置表单内部显示可折叠的**请求头与兼容设置**：
+- 点击自定义提供方的**编辑**按钮，或在“添加模型提供商 → 自定义模型 API”中创建提供方时，在原生配置表单内部显示可折叠的**请求头、重试与兼容设置**：
   - 提供方局部 `User-Agent` 和其他请求头；同名时局部值覆盖全局值。
   - 提供方默认思考等级。
+  - 每提供方最大重试次数、流空闲超时和请求超时。
   - `openai-completions` 的思考参数格式（`thinkingFormat`）。
   - 使用 `system` 角色发送系统提示词（DSH 原生 `compat.supportsDeveloperRole: false`）。
 - 提供方扩展字段**随原生“保存”或“创建提供商”按钮一起保存**，没有第二个保存按钮；点击原生“取消”不会保存这些草稿。折叠的提供方行、未编辑状态与非插件界面一致。
 - “获取可用模型”会使用当前编辑或创建表单中**尚未保存的局部请求头草稿**；全局请求头使用已保存的值。请求经插件自己的 Host Remote 发出，桌面和网页端都不依赖额外的本地 HTTP 服务。
-- 保存只写入本插件负责的路径，不重建或覆盖提供方下面的 `models`、模型能力、密钥引用或其他原生字段。
+- 每提供方重试次数写入 DSH 原生 `retryPolicy.maxRetries`（默认 5 次），流空闲超时写入 `streamIdleTimeoutMs`（默认 300000 毫秒 / 5 分钟），请求超时写入 `timeoutMs`（留空使用 pi-ai SDK 默认值）。这些字段随原生“保存/创建提供商”按钮提交；重试模式、错误码与退避仍可在原生“自定义”区域设置。
+- 保存只写入本插件负责的路径，不重建或覆盖提供方下面的 `models`、模型能力、密钥引用或其他未在插件中编辑的原生字段。
 - 界面全部使用 DSH 的原生设计令牌（`--dsw-radius-*`、`--dsw-alias-settings-card-*`、按钮、输入框、边框和文字颜色），同时适配浅色与深色主题。
 - 为每个自定义提供方单独配置 **RPM（每分钟请求数）限制**：默认/留空不限制、手动限制、自动探测。手动模式使用 60 秒滚动窗口排队，超过上限的模型流会等待到窗口释放；自动模式读取标准限流响应头，或从 `429` 与 `Retry-After` 反馈逐步学习安全上限并在冷却期间排队。
 - 参考 [cc-switch](https://github.com/farion1231/cc-switch) 的已审核 Pi 模型目录/思考档位和 [models.dev](https://models.dev/) 公共模型数据，内置已知模型参数表（2400+ 条目）。在原生模型编辑器中添加或展开已知模型时，会立即补全其 `reasoningEfforts` 并让思考开关按预设打开；在原生“保存/创建提供商”时，再为缺失的名称、上下文窗口、最大输出和输入模态补全。明确的用户值和自定义等级不会被覆盖。模型发现结果也会补全未披露的上下文/输出/输入信息。
 
 > 关于 RPM 自动探测：测试渠道 `https://api-direct.27api.com/v1` 的成功响应没有标准限流响应头，但会返回 `429`、`Retry-After` 和 `rate_limit_exceeded` 错误。自动模式首次遇到限流后会用 `Retry-After` 冷却，并以当前窗口已成功完成的请求数保守估计 RPM（随后在冷却期内结合在途成功请求调整），因此首轮突发可能仍会先收到一次 429；已知上限时建议直接填手动 RPM。不同上游/分组共享额度时，探测值只能作为安全下限。
 
-### 模型输入与思考等级已改用 DSH 原生控件
+### 重试与超时
 
-DSH `0.4.0-rc.1`（以及 0.3 系列）的模型编辑器已经原生支持每个模型的输入模态（文本 / 图片）和 `reasoningEfforts` 等级映射。因此本适配版**移除了上游 0.10.0 中重复插入的模型能力编辑器**，避免两个编辑器争抢同一字段。展开模型行后，直接使用原生的“输入类型”“推理等级”等控件即可；已有配置无需迁移。
+- DSH 默认对每个提供方重试 5 次。`Stream ended without finish_reason` 会被 DSH 归类为 `TRANSPORT` 并参与重试；在插件的“最大重试次数”中可调大上限，`0` 表示不重试。
+- “流空闲超时”直接对应 `pi-ai stream idle timeout after ...ms` 报错，默认 `300000` 毫秒（5 分钟）。当上游中间层（例如 UniAPI）在重试期间长时间没有输出时，可调大该值。
+- “请求超时”对应 pi-ai SDK 的 `timeoutMs`，留空使用 SDK 默认值；如果上游重试总时长较长，建议同时调大。
+- 重试策略的模式（仅临时错误 / 所有错误）、错误码和退避仍通过原生“自定义”区域设置；插件只写入重试次数和超时字段，不会覆盖这些设置。
+
+### 模型输入与思考等级使用 DSH 原生控件
+
+DSH `0.4.0-rc.1` 的模型编辑器原生支持每个模型的输入模态（文本 / 图片）和 `reasoningEfforts` 等级映射。展开模型行后，直接使用原生的“输入类型”“推理等级”等控件即可。
 
 ## 安装
 
@@ -33,25 +42,25 @@ DSH `0.4.0-rc.1`（以及 0.3 系列）的模型编辑器已经原生支持每�
 
 ### 方式一：Release 的 TGZ 包（推荐）
 
-从 [本仓库 Releases](https://github.com/NycticoraxWatt/dsh-custom-provider-tweak/releases/latest) 下载 `dsh-custom-provider-tweak-0.15.0.tgz`。
+从 [本仓库 Releases](https://github.com/NycticoraxWatt/dsh-custom-provider-tweak/releases/latest) 下载 `dsh-custom-provider-tweak-0.16.0-dsh.0.4.0-rc.1.tgz`。
 
 桌面端也可以在“设置 → 插件”中添加本地目录或本地包。使用程序自带 CLI 时（路径按实际安装位置替换）：
 
 ```powershell
 $desktopCli = 'C:\Program Files\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd'
-& $desktopCli plugin --profile desktop add (Resolve-Path .\dsh-custom-provider-tweak-0.15.0.tgz).Path
+& $desktopCli plugin --profile desktop add (Resolve-Path .\dsh-custom-provider-tweak-0.16.0-dsh.0.4.0-rc.1.tgz).Path
 ```
 
 Linux / macOS 的 CLI：
 
 ```bash
-dsh plugin --profile desktop add ./dsh-custom-provider-tweak-0.15.0.tgz
+dsh plugin --profile desktop add ./dsh-custom-provider-tweak-0.16.0-dsh.0.4.0-rc.1.tgz
 ```
 
 网页端 CLI：
 
 ```bash
-npx --yes -p @deepseek-ai/dsh@0.4.0-rc.1 dsh plugin --profile web add ./dsh-custom-provider-tweak-0.15.0.tgz
+npx --yes -p @deepseek-ai/dsh@0.4.0-rc.1 dsh plugin --profile web add ./dsh-custom-provider-tweak-0.16.0-dsh.0.4.0-rc.1.tgz
 ```
 
 ### 方式二：从 GitHub 源码安装
@@ -77,7 +86,7 @@ npm ci
 npm test
 mkdir -p dist
 npm pack --pack-destination dist
-dsh plugin --profile desktop add "$(pwd)/dist/dsh-custom-provider-tweak-0.15.0.tgz"
+dsh plugin --profile desktop add "$(pwd)/dist/dsh-custom-provider-tweak-0.16.0-dsh.0.4.0-rc.1.tgz"
 ```
 
 重新打包同版本测试时请换一个新文件名或先卸载旧包，避免包管理器沿用同路径缓存。
@@ -156,6 +165,11 @@ DSH `0.4.0-rc.1` 将用户覆盖保存在对应 profile 的 `cordis.patch.yml`�
         compat:
           thinkingFormat: deepseek
           supportsDeveloperRole: false
+        retryPolicy:
+          mode: normal
+          maxRetries: 10
+        streamIdleTimeoutMs: 900000
+        timeoutMs: 900000
         models:
           - id: example-model
             name: Example
@@ -170,6 +184,8 @@ DSH `0.4.0-rc.1` 将用户覆盖保存在对应 profile 的 `cordis.patch.yml`�
 
 API 密钥和其他秘密仍由 Harness 的原生凭据字段管理，不要写进请求头。请求头合并顺序为：Harness 默认值 → 已保存的全局请求头 → 自定义提供方局部请求头，因此局部同名字段优先级最高。
 
+`retryPolicy`、`streamIdleTimeoutMs` 和 `timeoutMs` 都是 DSH 原生提供方字段；其中 `timeoutMs` 可省略，省略时由 pi-ai SDK 决定请求超时。插件设置页写入的也是这些字段。
+
 `User-Agent` 输入框提供以下预设，也可以填写任意其他值：
 
 - `claude-cli/2.1.161 (external, cli)`
@@ -178,29 +194,17 @@ API 密钥和其他秘密仍由 Harness 的原生凭据字段管理，不要写�
 - `claude-code/0.1.0`
 - `Kilo-Code/1.0`
 
-## 与上游 0.10.0 的主要差异
+## 来源与致谢
 
-- `engines.dsh` 为 `^0.4.0-rc.1`，`engines.node` 为 `^24.22.3 || >=26.13.1`；DSH 对等依赖更新为 Cordis `~4.3.0` 和 `dsh-typert-protocol ^0.4.0-rc.1`，Schemastery 依赖为 `^3.21.0`。
-- 全局请求头继续使用官方 `settings.models.footer` 槽位；`settings.models.provider-card` 只作为不可见的提供方锚点。DSH `0.4.0-rc.1` 的提供方编辑器和创建表单内部仍没有扩展槽位（`provider-card` 渲染在提供方行上），适配版继续用 `MutationObserver` 仅在编辑/创建表单打开时把独立的 React 根挂载到原生表单内部，关闭后卸载；折叠行与未安装插件时视觉一致。已核对 0.4 官方设置页源码：编辑器仍使用 `__VhEq_editor` / `__VhEq_editorFooter` 类名，创建表单的路由输入框仍使用 `acme-gateway` 占位符。
-- 原生保存/创建按钮通过 `remote.settings.mutate` 观察写入结果，将插件字段与原生字段一起提交；仅有插件字段变化时，在原生保存成功关闭编辑器后补写插件路径。原生校验失败或取消不会保存插件草稿。
-- 所有样式改为使用 DSH 的原生主题令牌，不再硬编码深色下不可读的按钮前景色，圆角和卡片层次与原生提供方卡片一致。
-- Host 的草稿模型发现 Remote 继续使用手写 `Remote` 元数据（TC39 初始化器上下文）；`DraftModelDiscovery` 的参数名由 0.4 Typert Gateway 的 SRC 模式解析，`discoverModels` / `enrichModels` / `getRpmStatus` 的方法签名均保持兼容。客户端自定义 Remote 仍经 `connection.rpc.call('/api', 'customProviderTweak/…')` 调用。
-- 插件设置命名空间和包名改为 `dsh-custom-provider-tweak`，Remote 命名空间改为 `customProviderTweak`。0.4 起设置命名空间由插件行 id 与 Config 的 volatile 字段生成，插件不再调用 `settings.register`；旧的 `dsh-custom-provider-settings` 配置不会自动迁移，需要在新命名空间下重新填写或手动搬运。
-- Client 注入的关联服务键已迁移为 `remote:llm`、`remote:settings`，匹配 Cordis 4.3 的 `:` 键名规则；属性访问 `remote.llm` / `remote.settings` 保持不变。
-- RPM 的 Config schema 使用 manual/auto 分支：manual 必须提供 1–100000 的整数 `rpm`，auto 只接受 `mode: auto`；非法配置由 DSH 0.4 的 Config 校验拒绝。
-- 内置模型表 `model-catalog.json` 仍来自 cc-switch 与 models.dev 的静态数据，本次未随 pi-ai 1.11 目录删减重新生成；它只用于补全用户已填写或发现的模型缺失字段。
-- 新增 `rpm.js`：每提供方滚动窗口限速、标准限流头解析、`429`/`Retry-After` 自适应学习，以及 Host `getRpmStatus` Remote。
-- 新增 `model-catalog.js`/`model-catalog.json`：已知模型元数据补全；新增 Host `enrichModels` Remote，原生保存桥接会在写入前补全缺失模型字段。
-- 只写入请求头、`reasoning`、`compat.thinkingFormat`、`compat.supportsDeveloperRole`；模型自动补全只补缺失字段，不覆盖已有配置。
-- 模型输入类型、模型级 `reasoningEfforts` 由 DSH 原生编辑器负责；上游重复的 UI 已删除。
-- 删除上游的 npm `publishConfig`，避免向 npm 上已被占用的同名包发布。
+本项目基于 [supersealwqas/dsh-custom-provider-settings](https://github.com/supersealwqas/dsh-custom-provider-settings)（MIT）改编，部分思考等级客户端逻辑参考 [JuneLearn/dsh-reasoning-settings](https://github.com/JuneLearn/dsh-reasoning-settings)，模型目录与思考档位参考 [cc-switch](https://github.com/farion1231/cc-switch) 与 [models.dev](https://models.dev/)。版权与第三方声明见 [LICENSE](LICENSE) 与 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
 ## 验证
 
-- 针对 DSH `0.4.0-rc.1` 解析出的依赖（Cordis `4.3.0`、`dsh-typert-protocol 0.4.0-rc.1`、Schemastery `3.21.0`），55 项自动测试通过，覆盖 Host 配置验证、请求头注入、编辑与创建草稿发现、原生保存桥接、RPM 滚动窗口/自动学习/响应观察、已知模型补全、原生默认思考档位替换、思考开关即时补全、明确关闭思考等级的保留、设置写入与冲突重试、描述符恢复等。
+- 针对 DSH `0.4.0-rc.1` 解析出的依赖（Cordis `4.3.0`、`dsh-typert-protocol 0.4.0-rc.1`、Schemastery `3.21.0`），58 项自动测试通过，覆盖 Host 配置验证、请求头注入、编辑与创建草稿发现、原生保存桥接、每提供方重试与超时字段读写和校验、RPM 滚动窗口/自动学习/响应观察、已知模型补全、原生默认思考档位替换、思考开关即时补全、明确关闭思考等级的保留、设置写入与冲突重试、描述符恢复等。
 - 对照已安装的 DSH `0.4.0-rc.1` 升级指南（`v0.3.0-rc.4`、`v0.4.0-alpha.1`/`2`/`3`）与包源码核对：`settings.register` 已移除，设置改为插件行 Config 的 volatile 字段；Cordis 关联服务键改为 `remote:llm`/`remote:settings`；`settings` Remote 的 `describe`/`mutate` 结果形状、冲突码，以及 Typert Gateway 的 SRC 参数解析保持兼容；官方设置页仍使用 `__VhEq_editor`/`__VhEq_editorFooter` 类名和 `acme-gateway` 创建占位符，`settings.models.provider-card`/`settings.models.footer` 槽位仍存在。
+- 核对 DSH `0.4.0-rc.1` 的 `dsh-llm`、`dsh-llm-pi-ai` 源码：默认重试 5 次（`retryPolicy.maxRetries`），流空闲超时默认 `300000` 毫秒（`streamIdleTimeoutMs`），请求超时通过 `timeoutMs` 传给 pi-ai SDK；`Stream ended without finish_reason` 被归类为 `TRANSPORT` 并参与重试。插件写入的正是这些原生提供方字段。
 - 已将工作区目录以 `link:` 方式安装到当前 desktop profile，安装结果为 `application: applied`；插件行 `fiberPhase: active`，Inspect 确认 Config schema 暴露 `globalHeaders`/`providerRpm` 两个 volatile 字段，且两个 Client Slot 的占用者均为 `active`。
-- 本会话没有浏览器控制，且本机 Web 服务对未认证请求返回 401，因此无法从 shell 直接调用认证后的设置与模型发现接口；设置页视觉效果、保存回显、编辑/创建表单内插件区域与“获取可用模型”需在已登录的桌面页面人工确认。
+- 本机可用 headless Chrome，但当前 Web 服务对未认证请求返回 401（“连接到此 Host”配对页），因此无法从 shell 直接调用认证后的设置与模型发现接口；设置页视觉效果、保存回显、编辑/创建表单内插件区域与“获取可用模型”需在已登录的桌面页面人工确认。
 
 ## 许可证与署名
 

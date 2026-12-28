@@ -1,31 +1,40 @@
 # Custom provider settings for DeepSeek Harness (0.4 adaptation)
 
-A community fork of [supersealwqas/dsh-custom-provider-settings](https://github.com/supersealwqas/dsh-custom-provider-settings) (MIT), adapted for **DeepSeek Harness `0.4.0-rc.1`** and maintained at [NycticoraxWatt/dsh-custom-provider-tweak](https://github.com/NycticoraxWatt/dsh-custom-provider-tweak). The repository uses `tweak` to distinguish it from upstream. From 0.13.0 the package name, plugin name, Cordis settings namespace, Remote namespace, and discovery route are all `dsh-custom-provider-tweak`.
+A community-maintained plugin for **DeepSeek Harness `0.4.0-rc.1`**, maintained at [NycticoraxWatt/dsh-custom-provider-tweak](https://github.com/NycticoraxWatt/dsh-custom-provider-tweak). It is based on [supersealwqas/dsh-custom-provider-settings](https://github.com/supersealwqas/dsh-custom-provider-settings) (MIT); part of the reasoning-level client logic references [JuneLearn/dsh-reasoning-settings](https://github.com/JuneLearn/dsh-reasoning-settings), and the built-in model catalog references [cc-switch](https://github.com/farion1231/cc-switch) and [models.dev](https://models.dev/). The package name, plugin name, and Cordis settings namespace are `dsh-custom-provider-tweak`.
 
-Version **0.15.0** is distributed from GitHub and a GitHub Release TGZ. **This fork is not published on npm.** Since 0.13.0 the package name, plugin name, Cordis settings namespace, Remote namespace, and discovery route are all `dsh-custom-provider-tweak` (the Remote namespace is `customProviderTweak`). Uninstall the 0.12 package before installing this version.
+Version **0.16.0-dsh.0.4.0-rc.1** is distributed from GitHub and a GitHub Release TGZ. **This fork is not published on npm.** Uninstall the old `dsh-custom-provider-settings` package before installing this version.
 
 > Compatibility baseline: DSH `0.4.0-rc.1`. If you still run DSH `0.3.0-rc.4`, use this fork's `0.13.1`; DSH `0.2.2` users should use upstream `0.10.0` instead.
 
 ## Features
 
 - A **Global model request headers** card at the bottom of Settings → Models. It supports `User-Agent` presets and arbitrary extra headers; clearing the values restores Harness defaults.
-- A collapsible **Request headers & compatibility** area inside the native provider form when editing a custom provider or creating one through **Custom model API**:
+- A collapsible **Request headers, retry & compatibility** area inside the native provider form when editing a custom provider or creating one through **Custom model API**:
   - Provider-local `User-Agent` and other request headers. Local names override global names.
   - Provider default reasoning level.
+  - Per-provider max retries, stream idle timeout, and request timeout.
   - Reasoning wire format (`thinkingFormat`) for `openai-completions`.
   - Sending system prompts in the `system` role through the native `compat.supportsDeveloperRole: false` setting.
 - Extension fields are saved together with the provider by the native **Save** or **Create provider** button; there is no second save button. The native **Cancel** discards these drafts. Collapsed provider rows look the same as they do without the plugin.
 - **Fetch available models** uses the current edit/create form's unsaved local header draft for that request. Saved global headers are also applied. Discovery goes through the plugin's own Host Remote, so neither Desktop nor Web needs a separate local HTTP service.
-- Writes are path-addressed and only touch the fields owned by this plugin. They do not rebuild or overwrite `models`, model capabilities, key references, or other native fields.
+- Per-provider retry count writes the native `retryPolicy.maxRetries` (default 5), the stream idle timeout writes `streamIdleTimeoutMs` (default 300000 ms / 5 minutes), and the request timeout writes `timeoutMs` (leave blank for the pi-ai SDK default). They are submitted with the native **Save/Create provider** button; retry mode, error codes, and backoff remain available under the native Customized section.
+- Writes are path-addressed and only touch the fields owned by this plugin. They do not rebuild or overwrite `models`, model capabilities, key references, or other native fields the plugin does not edit.
 - Styling uses DSH design tokens (`--dsw-radius-*`, `--dsw-alias-settings-card-*`, native button/input/border/text tokens) and supports both light and dark themes.
 - Per-provider **RPM limiting**: default/unlimited, a manual 1–100000 RPM cap with a rolling 60-second queue, or **auto-detect**. Auto mode reads standard request-limit response headers, or conservatively learns from `429` / `Retry-After` feedback and observed successful requests, then queues until the cooldown ends.
 - A built-in metadata table (2400+ entries) derived from reviewed [cc-switch](https://github.com/farion1231/cc-switch) Pi model/thinking profiles and public [models.dev](https://models.dev/) data. Adding or opening a known model in the native editor immediately fills its `reasoningEfforts` and turns the reasoning switch on with the preset levels; the native **Save/Create provider** action also fills missing `name`, `contextWindow`, `maxTokens`, and `input` (text/image only in DSH). Explicit user values and custom levels are preserved. Model discovery also fills undisclosed context/output/input values before the native picker receives them.
 
 > Auto-detect note: the test channel `https://api-direct.27api.com/v1` returned no standard rate-limit headers on success, but returned `429`, `Retry-After`, and `rate_limit_exceeded` (`group`/`user requests-per-minute limit exceeded`). Auto mode therefore cools down using `Retry-After` and estimates a conservative cap from successful requests; a first burst may still receive one 429. Set a manual RPM when the limit is known. A group-shared quota can make the learned value only a safe lower bound.
 
-### Native model controls replace the duplicate editor
+### Retries and timeouts
 
-DSH `0.4.0-rc.1` (and the 0.3 line) natively supports per-model input modalities (text / image) and per-model `reasoningEfforts` mappings. This adaptation therefore **removes the duplicate model-capability editor from upstream 0.10.0**. Expand a model row and use the native input types and reasoning-level controls. Existing configuration needs no migration.
+- DSH retries each provider 5 times by default. `Stream ended without finish_reason` is classified as `TRANSPORT` and retried; raise the plugin's **Max retries** value for a longer limit, or set `0` to disable retries.
+- **Stream idle timeout** maps to the `pi-ai stream idle timeout after ...ms` error and defaults to `300000` ms (5 minutes). Raise it when an upstream middleware such as UniAPI can stay silent while retrying.
+- **Request timeout** maps to the pi-ai SDK's `timeoutMs`; leave it blank for the SDK default. Raise it too when upstream retries can take longer than the SDK timeout.
+- The retry mode (transient errors / all errors), error codes, and backoff remain under the native Customized section. The plugin only writes the retry count and timeout fields and does not overwrite those settings.
+
+### Native model controls
+
+DSH `0.4.0-rc.1` natively supports per-model input modalities (text / image) and per-model `reasoningEfforts` mappings. Expand a model row and use the native input types and reasoning-level controls.
 
 ## Installation
 
@@ -33,25 +42,25 @@ Fully quit the target DeepSeek Harness instance first, install into the matching
 
 ### Option 1: Release TGZ (recommended)
 
-Download `dsh-custom-provider-tweak-0.15.0.tgz` from [this repository's Releases](https://github.com/NycticoraxWatt/dsh-custom-provider-tweak/releases/latest).
+Download `dsh-custom-provider-tweak-0.16.0-dsh.0.4.0-rc.1.tgz` from [this repository's Releases](https://github.com/NycticoraxWatt/dsh-custom-provider-tweak/releases/latest).
 
 For Desktop, you can also add the local directory or package through **Settings → Plugins**. To use the CLI bundled with the application (adjust the path if installed elsewhere):
 
 ```powershell
 $desktopCli = 'C:\Program Files\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd'
-& $desktopCli plugin --profile desktop add (Resolve-Path .\dsh-custom-provider-tweak-0.15.0.tgz).Path
+& $desktopCli plugin --profile desktop add (Resolve-Path .\dsh-custom-provider-tweak-0.16.0-dsh.0.4.0-rc.1.tgz).Path
 ```
 
 For Linux / macOS:
 
 ```bash
-dsh plugin --profile desktop add ./dsh-custom-provider-tweak-0.15.0.tgz
+dsh plugin --profile desktop add ./dsh-custom-provider-tweak-0.16.0-dsh.0.4.0-rc.1.tgz
 ```
 
 For Web with the CLI:
 
 ```bash
-npx --yes -p @deepseek-ai/dsh@0.4.0-rc.1 dsh plugin --profile web add ./dsh-custom-provider-tweak-0.15.0.tgz
+npx --yes -p @deepseek-ai/dsh@0.4.0-rc.1 dsh plugin --profile web add ./dsh-custom-provider-tweak-0.16.0-dsh.0.4.0-rc.1.tgz
 ```
 
 ### Option 2: Install from GitHub source
@@ -75,7 +84,7 @@ npm ci
 npm test
 mkdir -p dist
 npm pack --pack-destination dist
-dsh plugin --profile desktop add "$(pwd)/dist/dsh-custom-provider-tweak-0.15.0.tgz"
+dsh plugin --profile desktop add "$(pwd)/dist/dsh-custom-provider-tweak-0.16.0-dsh.0.4.0-rc.1.tgz"
 ```
 
 When testing a rebuilt package at the same version, use a fresh filename or uninstall the previous package first so the package manager does not reuse its cached tarball.
@@ -145,6 +154,11 @@ DSH `0.4.0-rc.1` stores user overrides in the profile's `cordis.patch.yml`. Sinc
         compat:
           thinkingFormat: deepseek
           supportsDeveloperRole: false
+        retryPolicy:
+          mode: normal
+          maxRetries: 10
+        streamIdleTimeoutMs: 900000
+        timeoutMs: 900000
         models:
           - id: example-model
             name: Example
@@ -159,6 +173,8 @@ DSH `0.4.0-rc.1` stores user overrides in the profile's `cordis.patch.yml`. Sinc
 
 API keys and other secrets remain in Harness credentials; do not put them in request headers. Header precedence is Harness defaults → saved global headers → custom-provider local headers. A local value wins on a same-named header.
 
+`retryPolicy`, `streamIdleTimeoutMs`, and `timeoutMs` are native DSH provider fields. `timeoutMs` may be omitted, in which case the pi-ai SDK decides the request timeout. The plugin settings page writes these same fields.
+
 The `User-Agent` field offers these presets and also accepts arbitrary free-form values:
 
 - `claude-cli/2.1.161 (external, cli)`
@@ -167,29 +183,17 @@ The `User-Agent` field offers these presets and also accepts arbitrary free-form
 - `claude-code/0.1.0`
 - `Kilo-Code/1.0`
 
-## Differences from upstream 0.10.0
+## Origin and credits
 
-- `engines.dsh` is `^0.4.0-rc.1`; `engines.node` is `^24.22.3 || >=26.13.1`. DSH peer dependencies are Cordis `~4.3.0` and `dsh-typert-protocol ^0.4.0-rc.1`; the Schemastery dependency is `^3.21.0`.
-- Global headers continue to use the official `settings.models.footer` slot. `settings.models.provider-card` is only an invisible provider anchor. DSH `0.4.0-rc.1` still has no extension slot inside its provider editor or creation form (the `provider-card` slot renders on the provider row), so this adaptation uses `MutationObserver` to mount a separate React root inside the native form only while it is open, and unmounts it on close. Collapsed rows remain visually identical to an installation without the plugin. The 0.4 official settings-page source still uses the `__VhEq_editor` / `__VhEq_editorFooter` class suffixes and the `acme-gateway` route placeholder.
-- The native Save/Create action is bridged through `remote.settings.mutate` so plugin fields are committed alongside native fields. When only plugin fields changed, they are written after the native Save successfully closes the editor. Native validation failures and Cancel do not save plugin drafts.
-- Styling now uses DSH theme tokens throughout; hard-coded foreground colors that were unreadable in dark mode are gone, and card radii/depth follow native provider cards.
-- The Host draft-discovery Remote keeps its manual `Remote` metadata (the TC39 initializer context). DSH 0.4's Typert Gateway parses parameter names through its SRC mode; the `discoverModels` / `enrichModels` / `getRpmStatus` signatures remain compatible. Custom Client Remotes still call `connection.rpc.call('/api', 'customProviderTweak/…')`.
-- Renamed the package, plugin, Cordis settings namespace, Remote namespace, and discovery route to `dsh-custom-provider-tweak` / `customProviderTweak`. Since 0.4 the settings namespace is derived from the plugin row id and its Config volatile fields, and the plugin no longer calls `settings.register`. Old `dsh-custom-provider-settings` configuration is not migrated automatically; re-enter or move it to the new namespace.
-- Client associated service keys migrated to `remote:llm` and `remote:settings`, matching Cordis 4.3's `:` key rule; property access `remote.llm` / `remote.settings` is unchanged.
-- The RPM Config schema uses manual/auto branches: `manual` requires an integer `rpm` from 1 to 100000, while `auto` accepts only `mode: auto`; invalid configuration is rejected by DSH 0.4's Config validation.
-- The bundled `model-catalog.json` remains static data derived from cc-switch and models.dev; it was not regenerated for the pi-ai 1.11 catalog removals. It only fills missing fields of models the user already entered or discovered.
-- Added `rpm.js` for per-provider rolling-window limiting, standard rate-limit header parsing, `429`/`Retry-After` adaptive learning, and the Host `getRpmStatus` Remote.
-- Added `model-catalog.js`/`model-catalog.json` for known-model metadata and the Host `enrichModels` Remote; the native save bridge fills missing model fields before writing.
-- Headers, `reasoning`, `compat.thinkingFormat`, and `compat.supportsDeveloperRole` remain the provider-extension paths. Model auto-fill only fills missing fields and preserves existing configuration.
-- Model input types and per-model `reasoningEfforts` belong to the native DSH editor; the duplicate upstream UI was removed.
-- Upstream's npm `publishConfig` was removed so this fork cannot accidentally publish under the occupied upstream npm name.
+This project is based on [supersealwqas/dsh-custom-provider-settings](https://github.com/supersealwqas/dsh-custom-provider-settings) (MIT). Part of the reasoning-level client logic references [JuneLearn/dsh-reasoning-settings](https://github.com/JuneLearn/dsh-reasoning-settings), and the built-in model catalog and reasoning levels reference [cc-switch](https://github.com/farion1231/cc-switch) and [models.dev](https://models.dev/). See [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for copyright and third-party notices.
 
 ## Verification
 
-- 55 automated tests pass against the dependencies resolved for DSH `0.4.0-rc.1` (Cordis `4.3.0`, `dsh-typert-protocol 0.4.0-rc.1`, Schemastery `3.21.0`). They cover Host config validation, request-header injection, edit/create draft discovery, native-save bridging, RPM rolling-window/auto-learning/fetch observation, known-model enrichment, replacement of DSH's native default reasoning levels, live reasoning auto-fill, preservation of an intentional reasoning switch-off, revision-aware writes and conflict retry, descriptor restoration, and cleanup.
+- 58 automated tests pass against the dependencies resolved for DSH `0.4.0-rc.1` (Cordis `4.3.0`, `dsh-typert-protocol 0.4.0-rc.1`, Schemastery `3.21.0`). They cover Host config validation, request-header injection, edit/create draft discovery, native-save bridging, per-provider retry/timeout field reads, writes, and validation, RPM rolling-window/auto-learning/fetch observation, known-model enrichment, replacement of DSH's native default reasoning levels, live reasoning auto-fill, preservation of an intentional reasoning switch-off, revision-aware writes and conflict retry, descriptor restoration, and cleanup.
 - The installed DSH `0.4.0-rc.1` upgrade guides (`v0.3.0-rc.4`, `v0.4.0-alpha.1`/`2`/`3`) and package sources were checked: `settings.register` was removed and settings now come from the plugin row's Config volatile fields; Cordis associated service keys are `remote:llm`/`remote:settings`; the `settings` Remote `describe`/`mutate` result shape and conflict codes, and the Typert Gateway SRC parameter parsing, remain compatible; the official settings page still uses the `__VhEq_editor`/`__VhEq_editorFooter` class suffixes and the `acme-gateway` create placeholder, and both `settings.models.provider-card` and `settings.models.footer` slots still exist.
+- DSH `0.4.0-rc.1` `dsh-llm` and `dsh-llm-pi-ai` sources were checked: the default is 5 retries (`retryPolicy.maxRetries`), the stream idle timeout defaults to `300000` ms (`streamIdleTimeoutMs`), and the request timeout is passed to the pi-ai SDK through `timeoutMs`. `Stream ended without finish_reason` is classified as `TRANSPORT` and retried. The plugin writes these native provider fields.
 - The workspace directory was installed into the current desktop profile as a `link:` dependency (`application: applied`). The plugin row is `fiberPhase: active`; Inspect confirms the Config schema exposes the `globalHeaders`/`providerRpm` volatile fields and both Client slot occupants are `active`.
-- This session has no browser control, and the local Web service answers unauthenticated requests with 401, so the authenticated settings and model-discovery Remote endpoints cannot be called from the shell. Visual layout, save/restore, the in-form extension area, and **Fetch available models** still need manual confirmation in the signed-in desktop page.
+- Headless Chrome is available locally, but the Web service answers unauthenticated requests with 401 (the “Connect to this Host” pairing page), so the authenticated settings and model-discovery Remote endpoints cannot be called from the shell. Visual layout, save/restore, the in-form extension area, and **Fetch available models** still need manual confirmation in the signed-in desktop page.
 
 ## License and attribution
 

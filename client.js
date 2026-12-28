@@ -22,6 +22,9 @@ window.__ModuleLoader__.load({
     ])
 
     const LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']
+    const MAX_RETRIES = Number.MAX_SAFE_INTEGER
+    const MAX_TIMER_DELAY_MS = 2147483647
+    const DEFAULT_STREAM_IDLE_TIMEOUT_MS = 300000
     const THINKING_FORMATS = [
       'openai', 'deepseek', 'openrouter', 'together', 'baseten', 'zai', 'qwen',
       'chat-template', 'qwen-chat-template', 'string-thinking', 'ant-ling',
@@ -50,8 +53,8 @@ window.__ModuleLoader__.load({
       headerValue: '值',
       addHeader: '添加请求头',
       removeHeader: '删除请求头',
-      providerSection: '请求头与兼容设置',
-      providerSectionDesc: '请求头、默认思考等级与 OpenAI 协议兼容项，将随供应商配置一起保存。模型的输入模态和思考等级请在原生模型控件中编辑。',
+      providerSection: '请求头、重试与兼容设置',
+      providerSectionDesc: '请求头、默认思考等级、重试与超时以及 OpenAI 协议兼容项，将随供应商配置一起保存。模型的输入模态和思考等级请在原生模型控件中编辑。',
       globalHeaders: '全局模型请求头',
       globalHeadersDesc: '应用于所有模型 API 请求；自定义提供方的同名局部请求头优先。不填写时使用 Harness 默认值。',
       defaultEffort: '默认思考等级',
@@ -67,6 +70,14 @@ window.__ModuleLoader__.load({
       rpmPlaceholder: '每分钟请求数',
       rpmDesc: '限制该提供方每分钟发起的模型请求数。留空或选择默认不限制；自动探测会按响应头与 429 反馈自适应。',
       rpmValidation: '手动 RPM 必须是 1 到 100000 的整数。',
+      maxRetries: '最大重试次数',
+      streamIdleTimeout: '流空闲超时（毫秒）',
+      requestTimeout: '请求超时（毫秒）',
+      sdkDefault: 'SDK 默认',
+      retryDesc: '留空使用 DSH 默认值：重试 5 次、流空闲超时 300000 毫秒（5 分钟）。重试模式、错误码与退避仍可在原生“自定义”区域调整。',
+      retryAlwaysNote: '当前原生重试策略为“所有错误”，重试次数不限制。',
+      retryValidation: '重试次数必须是 0 到 9007199254740991 之间的整数。',
+      timeoutValidation: '超时时间必须是 1 到 2147483647 之间的整数毫秒数。',
       rpmStatusManual: '手动限制：{limit} RPM，最近一分钟已发起 {recent} 次。',
       rpmStatusUnknown: '自动探测中：尚未观察到限流响应。',
       rpmStatusLearned: '已自动探测：约 {limit} RPM（来源：{source}）。',
@@ -95,8 +106,8 @@ window.__ModuleLoader__.load({
       headerValue: 'Value',
       addHeader: 'Add header',
       removeHeader: 'Remove header',
-      providerSection: 'Request headers & compatibility',
-      providerSectionDesc: 'Request headers, default reasoning level, and OpenAI protocol compatibility are saved together with the provider. Edit model modalities and reasoning levels with the native model controls.',
+      providerSection: 'Request headers, retry & compatibility',
+      providerSectionDesc: 'Request headers, default reasoning level, retry and timeout limits, and OpenAI protocol compatibility are saved together with the provider. Edit model modalities and reasoning levels with the native model controls.',
       globalHeaders: 'Global model request headers',
       globalHeadersDesc: 'Applied to every model API request; matching custom-provider headers take precedence. Leave empty to use Harness defaults.',
       defaultEffort: 'Default reasoning level',
@@ -112,6 +123,14 @@ window.__ModuleLoader__.load({
       rpmPlaceholder: 'requests per minute',
       rpmDesc: 'Caps model requests started per minute for this provider. Leave default for unlimited; auto-detect adapts from response headers and 429 feedback.',
       rpmValidation: 'Manual RPM must be an integer from 1 to 100000.',
+      maxRetries: 'Max retries',
+      streamIdleTimeout: 'Stream idle timeout (ms)',
+      requestTimeout: 'Request timeout (ms)',
+      sdkDefault: 'SDK default',
+      retryDesc: 'Leave blank to use the DSH defaults: 5 retries and a 300000 ms (5 minute) stream idle timeout. Retry mode, error codes, and backoff remain available under the native Customized section.',
+      retryAlwaysNote: 'The native retry policy currently retries all errors, so retries are unlimited.',
+      retryValidation: 'Retries must be an integer from 0 to 9007199254740991.',
+      timeoutValidation: 'Timeouts must be an integer from 1 to 2147483647 milliseconds.',
       rpmStatusManual: 'Manual limit: {limit} RPM; {recent} request(s) in the last minute.',
       rpmStatusUnknown: 'Auto-detect is watching: no rate-limit response observed yet.',
       rpmStatusLearned: 'Auto-detected: about {limit} RPM (source: {source}).',
@@ -229,6 +248,22 @@ window.__ModuleLoader__.load({
         ? userCompat.supportsDeveloperRole
         : effectiveCompat.supportsDeveloperRole
       const { userAgent, otherHeaders } = headerState(user.headers)
+      const userRetry = objectOf(user.retryPolicy)
+      const effectiveRetry = objectOf(effective.retryPolicy)
+      const retryMode = typeof userRetry.mode === 'string'
+        ? userRetry.mode
+        : typeof effectiveRetry.mode === 'string' ? effectiveRetry.mode : 'normal'
+      const retryMaxRetries = retryMode === 'always'
+        ? undefined
+        : typeof userRetry.maxRetries === 'number'
+          ? userRetry.maxRetries
+          : typeof effectiveRetry.maxRetries === 'number' ? effectiveRetry.maxRetries : undefined
+      const userRetryKeys = Object.keys(userRetry)
+      const timeoutValue = key => typeof user[key] === 'number'
+        ? user[key]
+        : typeof effective[key] === 'number' ? effective[key] : undefined
+      const requestTimeoutMs = timeoutValue('timeoutMs')
+      const streamIdleTimeoutMs = timeoutValue('streamIdleTimeoutMs')
       return {
         id,
         name: typeof info?.displayName === 'string' && info.displayName.length > 0
@@ -243,6 +278,15 @@ window.__ModuleLoader__.load({
           ? userCompat.thinkingFormat
           : typeof effectiveCompat.thinkingFormat === 'string' ? effectiveCompat.thinkingFormat : '',
         systemRole: supportsDeveloperRole === false,
+        retryMode,
+        retryMaxRetries: retryMaxRetries === undefined ? '' : String(retryMaxRetries),
+        retryTouched: false,
+        retryUserPolicy: userRetryKeys.length > 0,
+        retryCustomized: userRetryKeys.some(key => key !== 'mode' && key !== 'maxRetries'),
+        requestTimeoutMs: requestTimeoutMs === undefined ? '' : String(requestTimeoutMs),
+        requestTimeoutTouched: false,
+        streamIdleTimeoutMs: streamIdleTimeoutMs === undefined ? '' : String(streamIdleTimeoutMs),
+        streamIdleTimeoutTouched: false,
         userAgent,
         headers: otherHeaders,
       }
@@ -271,6 +315,31 @@ window.__ModuleLoader__.load({
         ops.push(provider.systemRole === true
           ? { op: 'set', path: [...root, 'compat', 'supportsDeveloperRole'], value: false }
           : { op: 'unset', path: [...root, 'compat', 'supportsDeveloperRole'] })
+      }
+      if (provider.retryTouched === true && provider.retryMode !== 'always') {
+        const retryText = String(provider.retryMaxRetries ?? '').trim()
+        if (retryText.length === 0) {
+          if (provider.retryUserPolicy === true) {
+            ops.push(provider.retryCustomized === true
+              ? { op: 'unset', path: [...root, 'retryPolicy', 'maxRetries'] }
+              : { op: 'unset', path: [...root, 'retryPolicy'] })
+          }
+        } else {
+          const maxRetries = Number(retryText)
+          ops.push(provider.retryUserPolicy === true
+            ? { op: 'set', path: [...root, 'retryPolicy', 'maxRetries'], value: maxRetries }
+            : { op: 'set', path: [...root, 'retryPolicy'], value: { mode: 'normal', maxRetries } })
+        }
+      }
+      for (const [field, native, touched] of [
+        ['requestTimeoutMs', 'timeoutMs', 'requestTimeoutTouched'],
+        ['streamIdleTimeoutMs', 'streamIdleTimeoutMs', 'streamIdleTimeoutTouched'],
+      ]) {
+        if (provider[touched] !== true) continue
+        const text = String(provider[field] ?? '').trim()
+        ops.push(text.length === 0
+          ? { op: 'unset', path: [...root, native] }
+          : { op: 'set', path: [...root, native], value: Number(text) })
       }
       return ops
     }
@@ -304,6 +373,29 @@ window.__ModuleLoader__.load({
         if (!/^\d+$/.test(text) || !Number.isInteger(value) || value < 1 || value > 100000) {
           return { key: 'rpmValidation' }
         }
+      }
+      return undefined
+    }
+
+    function validIntegerText(value, min, max) {
+      const text = String(value ?? '').trim()
+      if (!/^\d+$/.test(text)) return false
+      const number = Number(text)
+      return Number.isSafeInteger(number) && number >= min && number <= max
+    }
+
+    function validateRetryDraft(draft) {
+      if (draft?.retryTouched === true && draft?.retryMode !== 'always') {
+        const text = String(draft?.retryMaxRetries ?? '').trim()
+        if (text !== '' && !validIntegerText(text, 0, MAX_RETRIES)) return { key: 'retryValidation' }
+      }
+      for (const [field, touched] of [
+        ['requestTimeoutMs', 'requestTimeoutTouched'],
+        ['streamIdleTimeoutMs', 'streamIdleTimeoutTouched'],
+      ]) {
+        if (draft?.[touched] !== true) continue
+        const text = String(draft?.[field] ?? '').trim()
+        if (text !== '' && !validIntegerText(text, 1, MAX_TIMER_DELAY_MS)) return { key: 'timeoutValidation' }
       }
       return undefined
     }
@@ -385,6 +477,10 @@ window.__ModuleLoader__.load({
       return {
         id: '', name: '', api,
         defaultEffort: '', thinkingFormat: '', systemRole: false,
+        retryMode: 'normal', retryMaxRetries: '', retryTouched: false,
+        retryUserPolicy: false, retryCustomized: false,
+        requestTimeoutMs: '', requestTimeoutTouched: false,
+        streamIdleTimeoutMs: '', streamIdleTimeoutTouched: false,
         userAgent: '', headers: [], rpmMode: 'default', rpmValue: '',
       }
     }
@@ -543,6 +639,8 @@ window.__ModuleLoader__.load({
       const detail = validationDetail(validation, t)
       const rpmValidation = validateRpmDraft(draft)
       const rpmDetail = rpmValidation === undefined ? '' : t(rpmValidation.key)
+      const retryValidation = validateRetryDraft(draft)
+      const retryDetail = retryValidation === undefined ? '' : t(retryValidation.key)
       const rpmStatusText = rpmStatus === undefined || creating || draft.rpmMode === 'default'
         ? undefined
         : rpmStatusLine(rpmStatus, t)
@@ -587,6 +685,47 @@ window.__ModuleLoader__.load({
             h('p', { className: 'dsh-mrs-muted' }, t('rpmDesc')),
             rpmStatusText === undefined ? null : h('p', { className: 'dsh-mrs-muted', role: 'status' }, rpmStatusText),
             rpmDetail ? h('p', { className: 'dsh-mrs-error', role: 'alert' }, rpmDetail) : null),
+          h('div', { className: 'dsh-mrs-retry-block' },
+            h('div', { className: 'dsh-mrs-route-fields' },
+              h('label', { className: 'dsh-mrs-field' },
+                h('span', null, t('maxRetries')),
+                h('input', {
+                  type: 'number', min: 0, max: MAX_RETRIES, step: 1,
+                  value: draft.retryMaxRetries, placeholder: '5',
+                  disabled: disabled || draft.retryMode === 'always',
+                  onChange: event => update({
+                    ...latest.current,
+                    retryMaxRetries: event.target.value,
+                    retryTouched: true,
+                  }),
+                })),
+              h('label', { className: 'dsh-mrs-field' },
+                h('span', null, t('streamIdleTimeout')),
+                h('input', {
+                  type: 'number', min: 1, max: MAX_TIMER_DELAY_MS, step: 1,
+                  value: draft.streamIdleTimeoutMs, placeholder: String(DEFAULT_STREAM_IDLE_TIMEOUT_MS),
+                  disabled,
+                  onChange: event => update({
+                    ...latest.current,
+                    streamIdleTimeoutMs: event.target.value,
+                    streamIdleTimeoutTouched: true,
+                  }),
+                })),
+              h('label', { className: 'dsh-mrs-field' },
+                h('span', null, t('requestTimeout')),
+                h('input', {
+                  type: 'number', min: 1, max: MAX_TIMER_DELAY_MS, step: 1,
+                  value: draft.requestTimeoutMs, placeholder: t('sdkDefault'),
+                  disabled,
+                  onChange: event => update({
+                    ...latest.current,
+                    requestTimeoutMs: event.target.value,
+                    requestTimeoutTouched: true,
+                  }),
+                }))),
+            draft.retryMode === 'always' ? h('p', { className: 'dsh-mrs-muted' }, t('retryAlwaysNote')) : null,
+            h('p', { className: 'dsh-mrs-muted' }, t('retryDesc')),
+            retryDetail ? h('p', { className: 'dsh-mrs-error', role: 'alert' }, retryDetail) : null),
           h('div', { className: 'dsh-mrs-route-fields' },
             h('label', { className: 'dsh-mrs-field' },
               h('span', null, t('defaultEffort')),
@@ -1108,7 +1247,9 @@ window.__ModuleLoader__.load({
         if (draft === undefined) return
         const nativeApi = readNativeApi(editorRoot)
         const snapshot = nativeApi === undefined ? draft : { ...draft, api: nativeApi }
-        if (validateHeaderDraft(snapshot) !== undefined || validateRpmDraft(snapshot) !== undefined) {
+        if (validateHeaderDraft(snapshot) !== undefined
+          || validateRpmDraft(snapshot) !== undefined
+          || validateRetryDraft(snapshot) !== undefined) {
           event.preventDefault()
           event.stopImmediatePropagation()
           event.stopPropagation()
@@ -1453,6 +1594,7 @@ window.__ModuleLoader__.load({
         .dsh-mrs-header-list{display:flex;flex-direction:column;gap:6px}
         .dsh-mrs-header-row{display:grid;grid-template-columns:minmax(120px,.7fr) minmax(160px,1.3fr) 28px;gap:6px;align-items:center}
         .dsh-mrs-rpm-block{display:flex;flex-direction:column;gap:8px}
+        .dsh-mrs-retry-block{display:flex;flex-direction:column;gap:8px}
         .dsh-mrs-route-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
         .dsh-mrs-compat-check{display:flex;align-items:flex-start;gap:8px;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px;font-weight:400}
         .dsh-mrs-compat-check input{flex:none;width:16px;height:16px;margin:1px 0 0;accent-color:var(--dsw-alias-button-primary-fill)}
@@ -1537,6 +1679,7 @@ window.__ModuleLoader__.load({
       validateHeaderDraft,
       rpmDraft,
       validateRpmDraft,
+      validateRetryDraft,
       rpmOps,
       rpmStatusLine,
       HeaderFields,

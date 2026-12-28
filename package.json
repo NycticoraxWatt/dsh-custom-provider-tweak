@@ -1,7 +1,7 @@
 {
   "name": "dsh-custom-provider-tweak",
-  "version": "0.15.0",
-  "description": "DeepSeek Harness 0.4.0-rc.1 custom provider tweaks: request headers, per-provider RPM limiting, and known-model parameter auto-fill",
+  "version": "0.16.0-dsh.0.4.0-rc.1",
+  "description": "DeepSeek Harness 0.4.0-rc.1 custom provider tweaks: request headers, per-provider RPM/retry/timeout limits, and known-model parameter auto-fill",
   "keywords": [
     "deepseek-harness",
     "dsh",
@@ -10,7 +10,9 @@
     "reasoning",
     "multimodal",
     "third-party-api",
-    "developer-role"
+    "developer-role",
+    "retry",
+    "timeout"
   ],
   "author": "supersealwqas",
   "contributors": [

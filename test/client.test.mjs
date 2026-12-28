@@ -200,6 +200,153 @@ test('persists only owned provider paths and leaves native model capabilities un
   assert.deepEqual(extensionOps({ ...draft, api: 'anthropic-messages' }).slice(2), [])
 })
 
+test('reads per-provider retry and timeout fields from the native provider profile', async () => {
+  const plugin = await loadClient()
+  const { providerDraft } = plugin.__test
+  const namespace = providerNamespace({
+    value: {
+      providers: {
+        relay: {
+          displayName: 'Relay',
+          api: 'openai-completions',
+          retryPolicy: { mode: 'normal', maxRetries: 9 },
+          timeoutMs: 700000,
+          streamIdleTimeoutMs: 600000,
+        },
+      },
+    },
+    user: {
+      providers: {
+        relay: {
+          retryPolicy: { mode: 'normal', maxRetries: 12, backoff: { initialDelayMs: 1000 } },
+          timeoutMs: 900000,
+          streamIdleTimeoutMs: 800000,
+        },
+      },
+    },
+  })
+  const draft = providerDraft(namespace, 'relay', { displayName: 'Relay' })
+  assert.equal(draft.retryMode, 'normal')
+  assert.equal(draft.retryMaxRetries, '12')
+  assert.equal(draft.retryUserPolicy, true)
+  assert.equal(draft.retryCustomized, true)
+  assert.equal(draft.requestTimeoutMs, '900000')
+  assert.equal(draft.streamIdleTimeoutMs, '800000')
+  assert.equal(draft.retryTouched, false)
+  assert.equal(draft.requestTimeoutTouched, false)
+  assert.equal(draft.streamIdleTimeoutTouched, false)
+
+  const inherited = providerDraft(providerNamespace({
+    value: {
+      providers: {
+        relay: {
+          retryPolicy: { mode: 'normal', maxRetries: 9 },
+          timeoutMs: 700000,
+          streamIdleTimeoutMs: 600000,
+        },
+      },
+    },
+    user: { providers: { relay: {} } },
+  }), 'relay')
+  assert.equal(inherited.retryMaxRetries, '9')
+  assert.equal(inherited.retryUserPolicy, false)
+  assert.equal(inherited.retryCustomized, false)
+  assert.equal(inherited.requestTimeoutMs, '700000')
+  assert.equal(inherited.streamIdleTimeoutMs, '600000')
+
+  const always = providerDraft(providerNamespace({
+    user: { providers: { relay: { retryPolicy: { mode: 'always' } } } },
+  }), 'relay')
+  assert.equal(always.retryMode, 'always')
+  assert.equal(always.retryMaxRetries, '')
+})
+
+test('writes retry and timeout fields to the native provider paths only when edited', async () => {
+  const plugin = await loadClient()
+  const { providerDraft, extensionOps } = plugin.__test
+  const base = providerDraft(providerNamespace(), 'relay')
+  assert.equal(extensionOps(base).some(op =>
+    op.path.includes('retryPolicy') || op.path.includes('timeoutMs') || op.path.includes('streamIdleTimeoutMs')), false)
+
+  assert.deepEqual(extensionOps({
+    ...base, retryTouched: true, retryMode: 'normal', retryMaxRetries: '12',
+  }).at(-1), {
+    op: 'set', path: ['providers', 'relay', 'retryPolicy'], value: { mode: 'normal', maxRetries: 12 },
+  })
+
+  assert.deepEqual(extensionOps({
+    ...base, retryTouched: true, retryMode: 'normal', retryUserPolicy: true,
+    retryCustomized: true, retryMaxRetries: '20',
+  }).at(-1), {
+    op: 'set', path: ['providers', 'relay', 'retryPolicy', 'maxRetries'], value: 20,
+  })
+
+  assert.deepEqual(extensionOps({
+    ...base, retryTouched: true, retryMode: 'normal', retryUserPolicy: true,
+    retryCustomized: false, retryMaxRetries: '',
+  }).at(-1), {
+    op: 'unset', path: ['providers', 'relay', 'retryPolicy'],
+  })
+
+  assert.deepEqual(extensionOps({
+    ...base, retryTouched: true, retryMode: 'normal', retryUserPolicy: true,
+    retryCustomized: true, retryMaxRetries: '',
+  }).at(-1), {
+    op: 'unset', path: ['providers', 'relay', 'retryPolicy', 'maxRetries'],
+  })
+
+  assert.equal(extensionOps({
+    ...base, retryTouched: true, retryMode: 'always', retryMaxRetries: '3',
+  }).some(op => op.path.includes('retryPolicy')), false)
+
+  assert.deepEqual(extensionOps({
+    ...base,
+    requestTimeoutMs: '900000', requestTimeoutTouched: true,
+    streamIdleTimeoutMs: '600000', streamIdleTimeoutTouched: true,
+  }).slice(-2), [
+    { op: 'set', path: ['providers', 'relay', 'timeoutMs'], value: 900000 },
+    { op: 'set', path: ['providers', 'relay', 'streamIdleTimeoutMs'], value: 600000 },
+  ])
+
+  assert.deepEqual(extensionOps({
+    ...base,
+    requestTimeoutMs: '', requestTimeoutTouched: true,
+    streamIdleTimeoutMs: '', streamIdleTimeoutTouched: true,
+  }).slice(-2), [
+    { op: 'unset', path: ['providers', 'relay', 'timeoutMs'] },
+    { op: 'unset', path: ['providers', 'relay', 'streamIdleTimeoutMs'] },
+  ])
+})
+
+test('validates retry counts and timeout drafts before native save', async () => {
+  const plugin = await loadClient()
+  const { validateRetryDraft } = plugin.__test
+  assert.equal(validateRetryDraft({
+    retryMode: 'normal', retryMaxRetries: '', requestTimeoutMs: '', streamIdleTimeoutMs: '',
+  }), undefined)
+  assert.equal(validateRetryDraft({ retryMode: 'normal', retryMaxRetries: '0', retryTouched: true }), undefined)
+  assert.equal(validateRetryDraft({
+    retryMode: 'normal', retryMaxRetries: '5', retryTouched: true,
+    streamIdleTimeoutMs: '300000', streamIdleTimeoutTouched: true,
+    requestTimeoutMs: '600000', requestTimeoutTouched: true,
+  }), undefined)
+  for (const retryMaxRetries of ['-1', '1.5', 'abc', '9007199254740992']) {
+    assert.equal(validateRetryDraft({ retryMode: 'normal', retryMaxRetries, retryTouched: true }).key, 'retryValidation')
+  }
+  assert.equal(validateRetryDraft({ retryMode: 'always', retryMaxRetries: 'abc', retryTouched: true }), undefined)
+  assert.equal(validateRetryDraft({
+    retryMode: 'normal', streamIdleTimeoutMs: '0', streamIdleTimeoutTouched: true,
+  }).key, 'timeoutValidation')
+  assert.equal(validateRetryDraft({
+    retryMode: 'normal', streamIdleTimeoutMs: '2147483648', streamIdleTimeoutTouched: true,
+  }).key, 'timeoutValidation')
+  assert.equal(validateRetryDraft({
+    retryMode: 'normal', requestTimeoutMs: 'abc', requestTimeoutTouched: true,
+  }).key, 'timeoutValidation')
+  // An untouched inherited value is not written and must not block the native Save.
+  assert.equal(validateRetryDraft({ retryMode: 'normal', requestTimeoutMs: '0' }), undefined)
+})
+
 test('validates and builds case-insensitive header dictionaries', async () => {
   const plugin = await loadClient()
   const { headerState, globalHeaderDraft, validateHeaderDraft, buildHeaders, buildGlobalHeaders, globalOps } = plugin.__test

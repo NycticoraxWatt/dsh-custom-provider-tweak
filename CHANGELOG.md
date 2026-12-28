@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.16.0-dsh.0.4.0-rc.1 - 2026-12-29
+
+- Add per-provider retry and timeout controls to the request settings section: max retries, stream idle timeout, and request timeout are written to the native `llm-pi-ai` provider fields (`retryPolicy.maxRetries`, `streamIdleTimeoutMs`, `timeoutMs`). Defaults remain 5 retries and 300000 ms; retry mode, error codes, and backoff remain in the native Customized section.
+- Show effective retry/timeout values, validate drafts before the native Save, and write only the fields the user edited so changes made in the native retry editor are not overwritten.
+- Document retries and timeouts, including the `Stream ended without finish_reason` → `TRANSPORT` behavior and the UniAPI-style upstream retry case.
+- Adopt the `0.16.0-dsh.0.4.0-rc.1` version scheme and replace the upstream-difference README section with a short origin/credits note.
+- Update tests; all 58 tests pass.
+
 ## 0.15.0 - 2026-12-29
 
 - Remove the duplicated "RPM limit" heading in the provider settings section; the field label appears once.
