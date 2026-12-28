@@ -62,7 +62,25 @@ function missingEfforts(value) {
 
 function hasEnabledEfforts(model) {
   const value = model?.reasoningEfforts
-  return value !== null && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length > 0
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+    && Object.keys(value).some(level => level !== 'off')
+}
+
+// DSH's native reasoning switch fills this generic trio when it is turned on.
+// A known model's catalog often declares a different set (deepseek-v4.1-flash
+// uses off/low/high/max), so recognize the untouched native default and replace
+// it with the catalog preset. Any other value is a user choice and is kept.
+const NATIVE_DEFAULT_EFFORTS = { low: 'low', medium: 'medium', high: 'high' }
+
+function isNativeDefaultEfforts(value) {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return false
+  const entries = Object.entries(value)
+  return entries.length === 3
+    && entries.every(([level, wire]) => NATIVE_DEFAULT_EFFORTS[level] === wire)
+}
+
+function sameJson(left, right) {
+  return JSON.stringify(left) === JSON.stringify(right)
 }
 
 /**
@@ -105,7 +123,11 @@ export function enrichProviderModels(models, { previousModels = [] } = {}) {
       next.input = [...meta.input]
       fields.push('input')
     }
-    if (missingEfforts(next.reasoningEfforts) && !hasEnabledEfforts(previousById.get(model.id))) {
+    if (isNativeDefaultEfforts(next.reasoningEfforts)
+      && meta.efforts !== undefined && !sameJson(next.reasoningEfforts, meta.efforts)) {
+      next.reasoningEfforts = { ...meta.efforts }
+      fields.push('reasoningEfforts')
+    } else if (missingEfforts(next.reasoningEfforts) && !hasEnabledEfforts(previousById.get(model.id))) {
       if (meta.reasoning === false) {
         next.reasoningEfforts = false
         fields.push('reasoningEfforts')

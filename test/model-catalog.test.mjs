@@ -95,3 +95,42 @@ test('new rows with native false default get reasoning levels; an intentional of
   assert.equal(legacy.filled.length, 1)
   assert.equal(legacy.models[0].reasoningEfforts.high, 'high')
 })
+
+test('the native low/medium/high default is replaced by the known model preset', () => {
+  const nativeDefault = { low: 'low', medium: 'medium', high: 'high' }
+  const preset = { off: null, low: 'low', high: 'high', max: 'max' }
+
+  const fresh = enrichProviderModels([{ id: 'deepseek-v4.1-flash', reasoningEfforts: { ...nativeDefault } }])
+  assert.ok(fresh.filled[0].fields.includes('reasoningEfforts'))
+  assert.deepEqual(fresh.models[0].reasoningEfforts, preset)
+
+  // A profile saved by the earlier auto-fill is migrated as well.
+  const migrated = enrichProviderModels(
+    [{ id: 'deepseek-v4.1-flash', reasoningEfforts: { ...nativeDefault } }],
+    { previousModels: [{ id: 'deepseek-v4.1-flash', reasoningEfforts: { ...nativeDefault } }] },
+  )
+  assert.deepEqual(migrated.models[0].reasoningEfforts, preset)
+
+  // A level set the user changed is not the native default and stays untouched.
+  const custom = { low: 'low', high: 'high' }
+  const customRow = {
+    id: 'deepseek-v4.1-flash', name: 'DeepSeek V4.1 Flash',
+    contextWindow: 1000000, maxTokens: 384000, input: ['text', 'image'],
+    reasoningEfforts: { ...custom },
+  }
+  const kept = enrichProviderModels(
+    [customRow],
+    { previousModels: [customRow] },
+  )
+  assert.deepEqual(kept.filled, [])
+  assert.deepEqual(kept.models[0].reasoningEfforts, custom)
+})
+
+test('an off-only saved map does not count as enabled reasoning', () => {
+  const { models, filled } = enrichProviderModels(
+    [{ id: 'deepseek-v4.1-flash', reasoningEfforts: false }],
+    { previousModels: [{ id: 'deepseek-v4.1-flash', reasoningEfforts: { off: null } }] },
+  )
+  assert.equal(filled.length, 1)
+  assert.equal(models[0].reasoningEfforts.max, 'max')
+})

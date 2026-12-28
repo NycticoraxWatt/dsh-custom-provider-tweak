@@ -561,7 +561,6 @@ window.__ModuleLoader__.load({
         h('div', { className: 'dsh-mrs-fold-body', hidden: !open },
           h('p', { className: 'dsh-mrs-muted' }, t('providerSectionDesc')),
           h('div', { className: 'dsh-mrs-rpm-block' },
-            h('div', { className: 'dsh-mrs-subhead' }, h('span', null, t('rpm'))),
             h('div', { className: 'dsh-mrs-route-fields' },
               h('label', { className: 'dsh-mrs-field' },
                 h('span', null, t('rpm')),
@@ -874,6 +873,63 @@ window.__ModuleLoader__.load({
       return { mode: 'edit', providerId, key: providerId }
     }
 
+    /** Read the React fiber attached to a DOM node, when the running React exposes one. */
+    function reactFiberOf(node) {
+      if (node === null || node === undefined) return undefined
+      for (const key of Object.keys(node)) {
+        if (key.startsWith('__reactFiber$') || key.startsWith('__reactInternalInstance$')) return node[key]
+      }
+      return undefined
+    }
+
+    /**
+     * Find the native model list editor bridged into the currently open provider
+     * form. DSH 0.4 has no slot inside the model list, so the plugin reaches the
+     * list through its React props and patches only the draft it owns.
+     */
+    function findNativeModelEditor(editorRoot) {
+      if (editorRoot === null || editorRoot === undefined || typeof editorRoot.querySelector !== 'function') return undefined
+      const row = editorRoot.querySelector('[data-row-key]')
+      if (row === null) return undefined
+      let fiber = reactFiberOf(row)
+      while (fiber !== undefined && fiber !== null) {
+        const props = fiber.memoizedProps
+        if (props !== null && typeof props === 'object'
+          && Array.isArray(props.models) && typeof props.onChange === 'function') {
+          return { models: props.models, onChange: props.onChange, disabled: props.disabled === true }
+        }
+        fiber = fiber.return
+      }
+      return undefined
+    }
+
+    /**
+     * Merge only the catalog's reasoning levels into the native draft. Other
+     * auto-filled fields stay a Save-time concern so live editing never rewrites
+     * the fields the user is working in. Ids already filled in this editor are
+     * left alone, so a deliberate switch-off is not fought by the bridge.
+     */
+    function applyReasoningAutofill(models, resultModels, filledIds) {
+      if (!Array.isArray(models) || !Array.isArray(resultModels)) return { models, changed: false }
+      const byId = new Map()
+      for (const model of resultModels) {
+        if (model !== null && typeof model === 'object' && typeof model.id === 'string'
+          && Object.hasOwn(model, 'reasoningEfforts')) byId.set(model.id, model.reasoningEfforts)
+      }
+      let changed = false
+      const next = models.map((model) => {
+        if (model === null || typeof model !== 'object' || typeof model.id !== 'string') return model
+        if (filledIds.has(model.id)) return model
+        const efforts = byId.get(model.id)
+        if (efforts === undefined) return model
+        if (JSON.stringify(model.reasoningEfforts) === JSON.stringify(efforts)) return model
+        filledIds.add(model.id)
+        changed = true
+        return { ...model, reasoningEfforts: efforts }
+      })
+      return { models: changed ? next : models, changed }
+    }
+
     /**
      * DSH 0.4's provider editor still has no slot inside its body. Keep the official
      * provider-card slot only as an invisible anchor, and mount the extension
@@ -882,6 +938,7 @@ window.__ModuleLoader__.load({
      */
     function createEditorBridge({ manager, t }) {
       const mounted = new Map()
+      const autofillState = new Map()
       let disposed = false
       let scheduled = false
       let observer
@@ -902,11 +959,81 @@ window.__ModuleLoader__.load({
         toastTimer = setTimeout(() => { toast?.remove(); toast = undefined }, 5000)
       }
 
+      const scheduleAutofill = (editorRoot) => {
+        if (disposed || !editorRoot.isConnected) return
+        if (editorRoot.querySelector('[data-row-key]') === null) return
+        let state = autofillState.get(editorRoot)
+        if (state === undefined) {
+          state = { timer: undefined, inFlight: false, pending: false, signature: undefined, filled: new Set() }
+          autofillState.set(editorRoot, state)
+        }
+        if (state.timer !== undefined || state.inFlight) {
+          state.pending = true
+          return
+        }
+        state.timer = setTimeout(() => {
+          state.timer = undefined
+          void runAutofill(editorRoot, state)
+        }, 120)
+      }
+
+      const runAutofill = async (editorRoot, state) => {
+        if (state.inFlight) {
+          state.pending = true
+          return
+        }
+        if (disposed || !editorRoot.isConnected) return
+        state.pending = false
+        const native = findNativeModelEditor(editorRoot)
+        if (native === undefined || native.disabled) return
+        const baseModels = native.models
+        const baseSignature = JSON.stringify(baseModels)
+        if (baseSignature === state.signature) return
+        const context = resolveEditorContext(editorRoot)
+        if (context === undefined || typeof manager.enrichModels !== 'function') return
+        state.inFlight = true
+        try {
+          const providerId = context.mode === 'create' ? NEW_DRAFT_KEY : context.providerId
+          let previousModels
+          if (context.mode === 'edit') {
+            await manager.ensure().catch(() => {})
+            const namespace = findNamespace(manager.current(), PI_AI_NAMESPACE)
+            const provider = objectOf(objectOf(namespace?.value).providers)[context.providerId]
+            if (Array.isArray(provider?.models)) previousModels = provider.models
+          }
+          const result = await manager.enrichModels(providerId, baseModels, previousModels)
+          if (result === undefined || !Array.isArray(result.models)) return
+          const current = findNativeModelEditor(editorRoot)
+          if (current === undefined || current.disabled || JSON.stringify(current.models) !== baseSignature) {
+            state.pending = true
+            return
+          }
+          const applied = applyReasoningAutofill(baseModels, result.models, state.filled)
+          if (!applied.changed) {
+            state.signature = baseSignature
+            return
+          }
+          state.signature = JSON.stringify(applied.models)
+          current.onChange(applied.models)
+        } catch {
+          // Model metadata is optional; the native editor keeps working without it.
+        } finally {
+          state.inFlight = false
+          if (state.pending) {
+            state.pending = false
+            scheduleAutofill(editorRoot)
+          }
+        }
+      }
+
       const scan = () => {
         scheduled = false
         if (disposed) return
         for (const [editorRoot, record] of mounted) {
           if (editorRoot.isConnected && record.host.isConnected) continue
+          const state = autofillState.get(editorRoot)
+          if (state?.timer !== undefined) clearTimeout(state.timer)
+          autofillState.delete(editorRoot)
           manager.completeNativeSave(editorRoot)
           record.root.unmount()
           record.host.remove()
@@ -934,6 +1061,7 @@ window.__ModuleLoader__.load({
             t,
           }))
         }
+        for (const editorRoot of mounted.keys()) scheduleAutofill(editorRoot)
       }
 
       const schedule = () => {
@@ -1008,6 +1136,10 @@ window.__ModuleLoader__.load({
             record.host.remove()
           }
           mounted.clear()
+          for (const state of autofillState.values()) {
+            if (state.timer !== undefined) clearTimeout(state.timer)
+          }
+          autofillState.clear()
           clearTimeout(toastTimer)
           toast?.remove()
           toast = undefined
@@ -1183,6 +1315,12 @@ window.__ModuleLoader__.load({
 
       const getRpmStatus = async providerId => (await callRemote('getRpmStatus', { providerId })) ?? undefined
 
+      const enrichModels = async (providerId, models, previousModels) =>
+        callRemote('enrichModels', {
+          providerId, models,
+          ...(previousModels === undefined ? {} : { previousModels }),
+        })
+
       const enrichProviderOps = async (ops) => {
         if (!Array.isArray(ops) || typeof connection?.rpc?.call !== 'function') return { ops, filled: [] }
         let providerId = ''
@@ -1229,7 +1367,7 @@ window.__ModuleLoader__.load({
       const api = {
         start, ensure, refresh, subscribe, subscribeNotices, update,
         registerDraft, registerEditor, getEditorDraft,
-        getRpmStatus, enrichProviderOps, notify,
+        getRpmStatus, enrichModels, enrichProviderOps, notify,
         pendingEntries, pendingForProvider, armNativeSave, completeNativeSave, flushNativeSave, clearPending,
         current: () => view,
         drafts, editors,
@@ -1368,6 +1506,8 @@ window.__ModuleLoader__.load({
       installStyles,
       providerIdForOps,
       resolveEditorContext,
+      findNativeModelEditor,
+      applyReasoningAutofill,
       hasClassSuffix,
       findEditorRoot,
       findNativeProtocolSelect,

@@ -19,7 +19,7 @@
 - 保存只写入本插件负责的路径，不重建或覆盖提供方下面的 `models`、模型能力、密钥引用或其他原生字段。
 - 界面全部使用 DSH 的原生设计令牌（`--dsw-radius-*`、`--dsw-alias-settings-card-*`、按钮、输入框、边框和文字颜色），同时适配浅色与深色主题。
 - 为每个自定义提供方单独配置 **RPM（每分钟请求数）限制**：默认/留空不限制、手动限制、自动探测。手动模式使用 60 秒滚动窗口排队，超过上限的模型流会等待到窗口释放；自动模式读取标准限流响应头，或从 `429` 与 `Retry-After` 反馈逐步学习安全上限并在冷却期间排队。
-- 参考 [cc-switch](https://github.com/farion1231/cc-switch) 的已审核 Pi 模型目录/思考档位和 [models.dev](https://models.dev/) 公共模型数据，内置已知模型参数表（2400+ 条目）。在原生“保存/创建提供商”时，为缺失的模型字段自动补全名称、上下文窗口、最大输出、输入模态和 `reasoningEfforts`；已有用户值不会被覆盖。模型发现结果也会补全未披露的上下文/输出/输入信息。
+- 参考 [cc-switch](https://github.com/farion1231/cc-switch) 的已审核 Pi 模型目录/思考档位和 [models.dev](https://models.dev/) 公共模型数据，内置已知模型参数表（2400+ 条目）。在原生模型编辑器中添加或展开已知模型时，会立即补全其 `reasoningEfforts` 并让思考开关按预设打开；在原生“保存/创建提供商”时，再为缺失的名称、上下文窗口、最大输出和输入模态补全。明确的用户值和自定义等级不会被覆盖。模型发现结果也会补全未披露的上下文/输出/输入信息。
 
 > 关于 RPM 自动探测：测试渠道 `https://api-direct.27api.com/v1` 的成功响应没有标准限流响应头，但会返回 `429`、`Retry-After` 和 `rate_limit_exceeded` 错误。自动模式首次遇到限流后会用 `Retry-After` 冷却，并以当前窗口已成功完成的请求数保守估计 RPM（随后在冷却期内结合在途成功请求调整），因此首轮突发可能仍会先收到一次 429；已知上限时建议直接填手动 RPM。不同上游/分组共享额度时，探测值只能作为安全下限。
 
@@ -33,25 +33,25 @@ DSH `0.4.0-rc.1`（以及 0.3 系列）的模型编辑器已经原生支持每�
 
 ### 方式一：Release 的 TGZ 包（推荐）
 
-从 [本仓库 Releases](https://github.com/NycticoraxWatt/dsh-custom-provider-tweak/releases/latest) 下载 `dsh-custom-provider-tweak-0.14.0.tgz`。
+从 [本仓库 Releases](https://github.com/NycticoraxWatt/dsh-custom-provider-tweak/releases/latest) 下载 `dsh-custom-provider-tweak-0.15.0.tgz`。
 
 桌面端也可以在“设置 → 插件”中添加本地目录或本地包。使用程序自带 CLI 时（路径按实际安装位置替换）：
 
 ```powershell
 $desktopCli = 'C:\Program Files\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd'
-& $desktopCli plugin --profile desktop add (Resolve-Path .\dsh-custom-provider-tweak-0.14.0.tgz).Path
+& $desktopCli plugin --profile desktop add (Resolve-Path .\dsh-custom-provider-tweak-0.15.0.tgz).Path
 ```
 
 Linux / macOS 的 CLI：
 
 ```bash
-dsh plugin --profile desktop add ./dsh-custom-provider-tweak-0.14.0.tgz
+dsh plugin --profile desktop add ./dsh-custom-provider-tweak-0.15.0.tgz
 ```
 
 网页端 CLI：
 
 ```bash
-npx --yes -p @deepseek-ai/dsh@0.4.0-rc.1 dsh plugin --profile web add ./dsh-custom-provider-tweak-0.14.0.tgz
+npx --yes -p @deepseek-ai/dsh@0.4.0-rc.1 dsh plugin --profile web add ./dsh-custom-provider-tweak-0.15.0.tgz
 ```
 
 ### 方式二：从 GitHub 源码安装
@@ -77,7 +77,7 @@ npm ci
 npm test
 mkdir -p dist
 npm pack --pack-destination dist
-dsh plugin --profile desktop add "$(pwd)/dist/dsh-custom-provider-tweak-0.14.0.tgz"
+dsh plugin --profile desktop add "$(pwd)/dist/dsh-custom-provider-tweak-0.15.0.tgz"
 ```
 
 重新打包同版本测试时请换一个新文件名或先卸载旧包，避免包管理器沿用同路径缓存。
@@ -118,7 +118,8 @@ RPM 限制按提供方路由生效，不会改变模型能力或请求内容；�
 原生模型编辑器仍然可以手动设置所有参数。当填写或通过“获取可用模型”选择一个内置表已知的模型（例如 `z-ai/glm-5.3-flash`、`moonshotai/kimi-k3.1-pro`、`minimaxai/minimax-m3.1-flash`、`stepfun-ai/step-5-preview`、`qwen/qwen4-35b-a3b`）时：
 
 - 点击原生“保存/创建提供商”会自动补全缺失的 `name`、`contextWindow`、`maxTokens`、`input`（DSH 仅支持 `text`/`image`）和 `reasoningEfforts`，并弹出补全摘要。
-- 只补空字段；你已经填写的非空值会保留。已知且支持思考的模型在新行、旧版遗留的 `reasoningEfforts: false` 或字段为空时会自动开启思考等级；如果该模型之前已保存了思考等级、本次编辑又把开关关闭，则视为明确关闭并保持关闭。
+- 在原生模型编辑器中添加、展开或选择已知模型后，它的 `reasoningEfforts` 会立即写入草稿，思考开关自动打开并显示内置目录的预设档位（例如 `deepseek-v4.1-flash` 使用 `off`/`low`/`high`/`max`），不必等到保存后重新打开。
+- 只补空字段；你已经填写的非空值会保留。已知且支持思考的模型在新行、旧版遗留的 `reasoningEfforts: false` 或字段为空时会自动开启思考等级；如果当前等级恰好是 DSH 原生开关填入的 `low`/`medium`/`high`，会被替换为该模型的目录预设；如果该模型之前已保存了思考等级、本次编辑又把开关关闭，则视为明确关闭并保持关闭。其他自定义等级组合会保留。
 - 模型发现会先补全响应未披露的上下文、最大输出和输入模态，再交给原生选择器。
 
 内置表由 `model-catalog.json` 随包提供，不需要联网获取；数据来源与许可见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
@@ -196,7 +197,7 @@ API 密钥和其他秘密仍由 Harness 的原生凭据字段管理，不要写�
 
 ## 验证
 
-- 针对 DSH `0.4.0-rc.1` 解析出的依赖（Cordis `4.3.0`、`dsh-typert-protocol 0.4.0-rc.1`、Schemastery `3.21.0`），49 项自动测试通过，覆盖 Host 配置验证、请求头注入、编辑与创建草稿发现、原生保存桥接、RPM 滚动窗口/自动学习/响应观察、已知模型补全、明确关闭思考等级的保留、设置写入与冲突重试、描述符恢复等。
+- 针对 DSH `0.4.0-rc.1` 解析出的依赖（Cordis `4.3.0`、`dsh-typert-protocol 0.4.0-rc.1`、Schemastery `3.21.0`），54 项自动测试通过，覆盖 Host 配置验证、请求头注入、编辑与创建草稿发现、原生保存桥接、RPM 滚动窗口/自动学习/响应观察、已知模型补全、原生默认思考档位替换、思考开关即时补全、明确关闭思考等级的保留、设置写入与冲突重试、描述符恢复等。
 - 对照已安装的 DSH `0.4.0-rc.1` 升级指南（`v0.3.0-rc.4`、`v0.4.0-alpha.1`/`2`/`3`）与包源码核对：`settings.register` 已移除，设置改为插件行 Config 的 volatile 字段；Cordis 关联服务键改为 `remote:llm`/`remote:settings`；`settings` Remote 的 `describe`/`mutate` 结果形状、冲突码，以及 Typert Gateway 的 SRC 参数解析保持兼容；官方设置页仍使用 `__VhEq_editor`/`__VhEq_editorFooter` 类名和 `acme-gateway` 创建占位符，`settings.models.provider-card`/`settings.models.footer` 槽位仍存在。
 - 已将工作区目录以 `link:` 方式安装到当前 desktop profile，安装结果为 `application: applied`；插件行 `fiberPhase: active`，Inspect 确认 Config schema 暴露 `globalHeaders`/`providerRpm` 两个 volatile 字段，且两个 Client Slot 的占用者均为 `active`。
 - 本会话没有浏览器控制，且本机 Web 服务对未认证请求返回 401，因此无法从 shell 直接调用认证后的设置与模型发现接口；设置页视觉效果、保存回显、编辑/创建表单内插件区域与“获取可用模型”需在已登录的桌面页面人工确认。

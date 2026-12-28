@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises'
 test('declares support for DSH 0.4.0-rc.1 and keeps the redistributable package contents', async () => {
   const manifest = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
   assert.equal(manifest.name, 'dsh-custom-provider-tweak')
-  assert.equal(manifest.version, '0.14.0')
+  assert.equal(manifest.version, '0.15.0')
   assert.equal(manifest.license, 'MIT')
   assert.equal(manifest.engines.dsh, '^0.4.0-rc.1')
   assert.equal(manifest.engines.node, '^24.22.3 || >=26.13.1')
@@ -39,6 +39,8 @@ test('keeps the native provider row unchanged and mounts only inside open editor
   assert.equal(client.includes('${REMOTE_NAMESPACE}/discoverModels'), true)
   assert.equal(client.includes("const SETTINGS_NAMESPACE = 'dsh-custom-provider-tweak'"), true)
   assert.equal(client.includes('rpmMode'), true)
+  assert.equal(client.includes("h('div', { className: 'dsh-mrs-subhead' }, h('span', null, t('rpm')))"), false)
+  assert.equal(client.includes('applyReasoningAutofill'), true)
   assert.equal(client.includes("'compat', 'supportsDeveloperRole'"), true)
   assert.equal(client.includes('--dsw-alias-button-primary-fill'), true)
   assert.equal(client.includes('--dsw-alias-settings-card-fill'), true)

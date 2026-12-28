@@ -520,6 +520,83 @@ test('model enrichment sends the saved model list so an intentional reasoning sw
   }
 })
 
+test('live reasoning autofill merges only reasoningEfforts and does not fight a later switch-off', async () => {
+  const plugin = await loadClient()
+  const { applyReasoningAutofill } = plugin.__test
+  const filled = new Set()
+  const models = [
+    { id: 'deepseek-v4.1-flash' },
+    { id: 'other-model', name: 'Keep my name' },
+  ]
+  const result = applyReasoningAutofill(models, [
+    {
+      id: 'deepseek-v4.1-flash', name: 'Catalog name',
+      reasoningEfforts: { off: null, low: 'low', high: 'high', max: 'max' },
+    },
+    { id: 'other-model', reasoningEfforts: { high: 'high' } },
+  ], filled)
+  assert.equal(result.changed, true)
+  assert.deepEqual(result.models[0], {
+    id: 'deepseek-v4.1-flash',
+    reasoningEfforts: { off: null, low: 'low', high: 'high', max: 'max' },
+  })
+  assert.deepEqual(result.models[1], {
+    id: 'other-model', name: 'Keep my name', reasoningEfforts: { high: 'high' },
+  })
+  assert.deepEqual([...filled], ['deepseek-v4.1-flash', 'other-model'])
+
+  const afterSwitchOff = applyReasoningAutofill(result.models, [
+    { id: 'deepseek-v4.1-flash', reasoningEfforts: { off: null, low: 'low', high: 'high', max: 'max' } },
+    { id: 'other-model', reasoningEfforts: false },
+  ], filled)
+  assert.equal(afterSwitchOff.changed, false)
+})
+
+test('finds the native model editor through the row React fiber', async () => {
+  const plugin = await loadClient()
+  const { findNativeModelEditor } = plugin.__test
+  const models = [{ id: 'deepseek-v4.1-flash' }]
+  const onChange = () => {}
+  const row = {}
+  row.__reactFiber$test = {
+    memoizedProps: { model: models[0] },
+    return: { memoizedProps: { models, onChange }, return: null },
+  }
+  const root = { querySelector: selector => selector === '[data-row-key]' ? row : null }
+  const found = findNativeModelEditor(root)
+  assert.equal(found.models, models)
+  assert.equal(found.onChange, onChange)
+  assert.equal(found.disabled, false)
+})
+
+test('manager live enrichment calls the custom remote with the saved model list', async () => {
+  const plugin = await loadClient()
+  const { createManager } = plugin.__test
+  const rpcCalls = []
+  const remote = {
+    settings: { describe: async () => ({ ok: true, value: { writable: true, namespaces: [providerNamespace()] } }) },
+    $on() { return () => {} },
+  }
+  const connection = { rpc: { call: async (...args) => {
+    rpcCalls.push(args)
+    return { ok: true, value: { models: [{ id: 'deepseek-v4.1-flash', reasoningEfforts: { high: 'high' } }], filled: [] } }
+  } } }
+  const manager = createManager({ remote, connection })
+  const stop = manager.start()
+  try {
+    await manager.ensure()
+    const models = [{ id: 'deepseek-v4.1-flash' }]
+    const previous = [{ id: 'deepseek-v4.1-flash', reasoningEfforts: false }]
+    const result = await manager.enrichModels('relay', models, previous)
+    assert.equal(rpcCalls.length, 1)
+    assert.equal(rpcCalls[0][1], 'customProviderTweak/enrichModels')
+    assert.deepEqual(rpcCalls[0][2].args, { providerId: 'relay', models, previousModels: previous })
+    assert.deepEqual(result.models[0].reasoningEfforts, { high: 'high' })
+  } finally {
+    stop()
+  }
+})
+
 test('extension-only edit saves after native Save closes the editor; failed creation does not', async () => {
   const plugin = await loadClient()
   const { createManager, providerDraft } = plugin.__test
