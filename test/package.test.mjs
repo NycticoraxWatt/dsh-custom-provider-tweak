@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises'
 test('declares support for DSH 0.4.0-rc.1 and keeps the redistributable package contents', async () => {
   const manifest = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
   assert.equal(manifest.name, 'dsh-custom-provider-tweak')
-  assert.equal(manifest.version, '0.16.0-dsh.0.4.0-rc.1')
+  assert.equal(manifest.version, '0.16.1-dsh.0.4.0-rc.1')
   assert.equal(manifest.license, 'MIT')
   assert.equal(manifest.engines.dsh, '^0.4.0-rc.1')
   assert.equal(manifest.engines.node, '^24.22.3 || >=26.13.1')
@@ -14,11 +14,24 @@ test('declares support for DSH 0.4.0-rc.1 and keeps the redistributable package 
   assert.equal(manifest.dsh.bundle.patch, './cordis.patch.yml')
   assert.equal(manifest.dsh.client.platform, 'web')
   assert.ok(manifest.dsh.client.inject.includes('@deepseek-ai/dsh-client-ui-settings-models'))
+  assert.equal(manifest.exports['./locale/*.json'], './locale/*.json')
+  assert.ok(manifest.files.includes('locale/*.json'))
   for (const file of ['client.js', 'request-headers.js', 'rpm.js', 'model-catalog.js', 'model-catalog.json', 'LICENSE', 'CHANGELOG.md', 'THIRD_PARTY_NOTICES.md']) {
     assert.equal(manifest.files.includes(file), true, `${file} must ship in the package`)
   }
   assert.equal(manifest.files.some(file => file.endsWith('.tgz')), false)
   assert.equal('publishConfig' in manifest, false, 'the fork must not publish to the upstream npm name')
+})
+
+test('localizes Plugin Manager metadata in English and Chinese', async () => {
+  const en = JSON.parse(await readFile(new URL('../locale/en.json', import.meta.url), 'utf8'))
+  const zh = JSON.parse(await readFile(new URL('../locale/zh.json', import.meta.url), 'utf8'))
+  assert.equal(typeof en.meta.title, 'string')
+  assert.equal(typeof en.meta.description, 'string')
+  assert.equal(typeof zh.meta.title, 'string')
+  assert.equal(typeof zh.meta.description, 'string')
+  assert.notEqual(en.meta.title, zh.meta.title)
+  assert.notEqual(en.meta.description, zh.meta.description)
 })
 
 test('keeps the native provider row unchanged and mounts only inside open editors', async () => {

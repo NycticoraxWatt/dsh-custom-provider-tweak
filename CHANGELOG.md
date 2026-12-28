@@ -1,12 +1,18 @@
 # Changelog
 
+## 0.16.1-dsh.0.4.0-rc.1 - 2026-12-29
+
+- Add localized Plugin Manager metadata in `locale/en.json` and `locale/zh.json`, so the plugin title and description follow the DSH language.
+- Export `./locale/*.json` and include the locale files in the published package.
+- Publish the release TGZ for this version.
+
 ## 0.16.0-dsh.0.4.0-rc.1 - 2026-12-29
 
 - Add per-provider retry and timeout controls to the request settings section: max retries, stream idle timeout, and request timeout are written to the native `llm-pi-ai` provider fields (`retryPolicy.maxRetries`, `streamIdleTimeoutMs`, `timeoutMs`). Defaults remain 5 retries and 300000 ms; retry mode, error codes, and backoff remain in the native Customized section.
 - Show effective retry/timeout values, validate drafts before the native Save, and write only the fields the user edited so changes made in the native retry editor are not overwritten.
 - Document retries and timeouts, including the `Stream ended without finish_reason` → `TRANSPORT` behavior and the UniAPI-style upstream retry case.
 - Adopt the `0.16.0-dsh.0.4.0-rc.1` version scheme and replace the upstream-difference README section with a short origin/credits note.
-- Update tests; all 59 tests pass.
+- Update tests; all 60 tests pass.
 
 ## 0.15.0 - 2026-12-29
 

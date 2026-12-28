@@ -8,6 +8,7 @@
 
 ## 这个适配版提供什么
 
+- 插件管理器与设置页中的插件名称、描述支持中英文（`locale/en.json`、`locale/zh.json`）。
 - 在“设置 → 模型”底部提供**全局模型请求头**卡片，可填写 `User-Agent`（含预设）及任意其他请求头；清空后恢复 Harness 原有请求头行为。
 - 点击自定义提供方的**编辑**按钮，或在“添加模型提供商 → 自定义模型 API”中创建提供方时，在原生配置表单内部显示可折叠的**请求头、重试与兼容设置**：
   - 提供方局部 `User-Agent` 和其他请求头；同名时局部值覆盖全局值。
@@ -42,25 +43,25 @@ DSH `0.4.0-rc.1` 的模型编辑器原生支持每个模型的输入模态（文
 
 ### 方式一：Release 的 TGZ 包（推荐）
 
-从 [本仓库 Releases](https://github.com/NycticoraxWatt/dsh-custom-provider-tweak/releases/latest) 下载 `dsh-custom-provider-tweak-0.16.0-dsh.0.4.0-rc.1.tgz`。
+从 [本仓库 Releases](https://github.com/NycticoraxWatt/dsh-custom-provider-tweak/releases/latest) 下载 `dsh-custom-provider-tweak-0.16.1-dsh.0.4.0-rc.1.tgz`。
 
 桌面端也可以在“设置 → 插件”中添加本地目录或本地包。使用程序自带 CLI 时（路径按实际安装位置替换）：
 
 ```powershell
 $desktopCli = 'C:\Program Files\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd'
-& $desktopCli plugin --profile desktop add (Resolve-Path .\dsh-custom-provider-tweak-0.16.0-dsh.0.4.0-rc.1.tgz).Path
+& $desktopCli plugin --profile desktop add (Resolve-Path .\dsh-custom-provider-tweak-0.16.1-dsh.0.4.0-rc.1.tgz).Path
 ```
 
 Linux / macOS 的 CLI：
 
 ```bash
-dsh plugin --profile desktop add ./dsh-custom-provider-tweak-0.16.0-dsh.0.4.0-rc.1.tgz
+dsh plugin --profile desktop add ./dsh-custom-provider-tweak-0.16.1-dsh.0.4.0-rc.1.tgz
 ```
 
 网页端 CLI：
 
 ```bash
-npx --yes -p @deepseek-ai/dsh@0.4.0-rc.1 dsh plugin --profile web add ./dsh-custom-provider-tweak-0.16.0-dsh.0.4.0-rc.1.tgz
+npx --yes -p @deepseek-ai/dsh@0.4.0-rc.1 dsh plugin --profile web add ./dsh-custom-provider-tweak-0.16.1-dsh.0.4.0-rc.1.tgz
 ```
 
 ### 方式二：从 GitHub 源码安装
@@ -86,7 +87,7 @@ npm ci
 npm test
 mkdir -p dist
 npm pack --pack-destination dist
-dsh plugin --profile desktop add "$(pwd)/dist/dsh-custom-provider-tweak-0.16.0-dsh.0.4.0-rc.1.tgz"
+dsh plugin --profile desktop add "$(pwd)/dist/dsh-custom-provider-tweak-0.16.1-dsh.0.4.0-rc.1.tgz"
 ```
 
 重新打包同版本测试时请换一个新文件名或先卸载旧包，避免包管理器沿用同路径缓存。
@@ -200,7 +201,7 @@ API 密钥和其他秘密仍由 Harness 的原生凭据字段管理，不要写�
 
 ## 验证
 
-- 针对 DSH `0.4.0-rc.1` 解析出的依赖（Cordis `4.3.0`、`dsh-typert-protocol 0.4.0-rc.1`、Schemastery `3.21.0`），59 项自动测试通过，覆盖 Host 配置验证、请求头注入、编辑与创建草稿发现、原生保存桥接、每提供方重试与超时字段读写和校验、RPM 滚动窗口/自动学习/响应观察、已知模型补全、原生默认思考档位替换、思考开关即时补全、明确关闭思考等级的保留、设置写入与冲突重试、描述符恢复等。
+- 针对 DSH `0.4.0-rc.1` 解析出的依赖（Cordis `4.3.0`、`dsh-typert-protocol 0.4.0-rc.1`、Schemastery `3.21.0`），60 项自动测试通过，覆盖 Host 配置验证、请求头注入、编辑与创建草稿发现、原生保存桥接、每提供方重试与超时字段读写和校验、RPM 滚动窗口/自动学习/响应观察、已知模型补全、原生默认思考档位替换、思考开关即时补全、明确关闭思考等级的保留、设置写入与冲突重试、描述符恢复等。
 - 对照已安装的 DSH `0.4.0-rc.1` 升级指南（`v0.3.0-rc.4`、`v0.4.0-alpha.1`/`2`/`3`）与包源码核对：`settings.register` 已移除，设置改为插件行 Config 的 volatile 字段；Cordis 关联服务键改为 `remote:llm`/`remote:settings`；`settings` Remote 的 `describe`/`mutate` 结果形状、冲突码，以及 Typert Gateway 的 SRC 参数解析保持兼容；官方设置页仍使用 `__VhEq_editor`/`__VhEq_editorFooter` 类名和 `acme-gateway` 创建占位符，`settings.models.provider-card`/`settings.models.footer` 槽位仍存在。
 - 核对 DSH `0.4.0-rc.1` 的 `dsh-llm`、`dsh-llm-pi-ai` 源码：默认重试 5 次（`retryPolicy.maxRetries`），流空闲超时默认 `300000` 毫秒（`streamIdleTimeoutMs`），请求超时通过 `timeoutMs` 传给 pi-ai SDK；`Stream ended without finish_reason` 被归类为 `TRANSPORT` 并参与重试。插件写入的正是这些原生提供方字段。
 - 已将工作区目录以 `link:` 方式安装到当前 desktop profile，安装结果为 `application: applied`；插件行 `fiberPhase: active`，Inspect 确认 Config schema 暴露 `globalHeaders`/`providerRpm` 两个 volatile 字段，且两个 Client Slot 的占用者均为 `active`。

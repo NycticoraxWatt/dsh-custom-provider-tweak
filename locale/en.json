@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Custom provider tweaks",
+    "description": "Configure request headers, per-provider RPM, retry and timeout limits, and known-model parameter auto-fill for custom model providers in Settings → Models."
+  }
+}
