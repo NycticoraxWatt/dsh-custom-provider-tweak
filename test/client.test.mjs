@@ -569,6 +569,29 @@ test('finds the native model editor through the row React fiber', async () => {
   assert.equal(found.disabled, false)
 })
 
+test('reads the current React tree after the native model list re-renders', async () => {
+  const plugin = await loadClient()
+  const { findNativeModelEditor } = plugin.__test
+  const oldModels = [{ id: 'deepseek-v4.1-flash' }]
+  const newModels = [{ id: 'deepseek-v4.1-flash', reasoningEfforts: { off: null, low: 'low', high: 'high', max: 'max' } }]
+  const onChange = () => {}
+  const rootFiber = { memoizedProps: {}, return: null }
+  rootFiber.stateNode = { current: rootFiber }
+  const currentList = { memoizedProps: { models: newModels, onChange }, return: rootFiber }
+  const currentHost = { memoizedProps: {}, return: currentList }
+  currentHost.alternate = undefined
+  const oldRoot = { memoizedProps: {}, return: null }
+  oldRoot.stateNode = { current: rootFiber }
+  const oldList = { memoizedProps: { models: oldModels, onChange }, return: oldRoot, alternate: currentList }
+  const oldHost = { memoizedProps: {}, return: oldList, alternate: currentHost }
+  const row = {}
+  row.__reactFiber$test = oldHost
+  const root = { querySelector: selector => selector === '[data-row-key]' ? row : null }
+  const found = findNativeModelEditor(root)
+  assert.deepEqual(found.models, newModels)
+  assert.equal(found.onChange, onChange)
+})
+
 test('manager live enrichment calls the custom remote with the saved model list', async () => {
   const plugin = await loadClient()
   const { createManager } = plugin.__test

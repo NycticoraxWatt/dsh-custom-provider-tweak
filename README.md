@@ -197,7 +197,7 @@ API 密钥和其他秘密仍由 Harness 的原生凭据字段管理，不要写�
 
 ## 验证
 
-- 针对 DSH `0.4.0-rc.1` 解析出的依赖（Cordis `4.3.0`、`dsh-typert-protocol 0.4.0-rc.1`、Schemastery `3.21.0`），54 项自动测试通过，覆盖 Host 配置验证、请求头注入、编辑与创建草稿发现、原生保存桥接、RPM 滚动窗口/自动学习/响应观察、已知模型补全、原生默认思考档位替换、思考开关即时补全、明确关闭思考等级的保留、设置写入与冲突重试、描述符恢复等。
+- 针对 DSH `0.4.0-rc.1` 解析出的依赖（Cordis `4.3.0`、`dsh-typert-protocol 0.4.0-rc.1`、Schemastery `3.21.0`），55 项自动测试通过，覆盖 Host 配置验证、请求头注入、编辑与创建草稿发现、原生保存桥接、RPM 滚动窗口/自动学习/响应观察、已知模型补全、原生默认思考档位替换、思考开关即时补全、明确关闭思考等级的保留、设置写入与冲突重试、描述符恢复等。
 - 对照已安装的 DSH `0.4.0-rc.1` 升级指南（`v0.3.0-rc.4`、`v0.4.0-alpha.1`/`2`/`3`）与包源码核对：`settings.register` 已移除，设置改为插件行 Config 的 volatile 字段；Cordis 关联服务键改为 `remote:llm`/`remote:settings`；`settings` Remote 的 `describe`/`mutate` 结果形状、冲突码，以及 Typert Gateway 的 SRC 参数解析保持兼容；官方设置页仍使用 `__VhEq_editor`/`__VhEq_editorFooter` 类名和 `acme-gateway` 创建占位符，`settings.models.provider-card`/`settings.models.footer` 槽位仍存在。
 - 已将工作区目录以 `link:` 方式安装到当前 desktop profile，安装结果为 `application: applied`；插件行 `fiberPhase: active`，Inspect 确认 Config schema 暴露 `globalHeaders`/`providerRpm` 两个 volatile 字段，且两个 Client Slot 的占用者均为 `active`。
 - 本会话没有浏览器控制，且本机 Web 服务对未认证请求返回 401，因此无法从 shell 直接调用认证后的设置与模型发现接口；设置页视觉效果、保存回显、编辑/创建表单内插件区域与“获取可用模型”需在已登录的桌面页面人工确认。

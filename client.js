@@ -883,6 +883,21 @@ window.__ModuleLoader__.load({
     }
 
     /**
+     * A DOM node keeps the fiber from its first mount; after an update the
+     * current fiber lives on that fiber's alternate. Pick the tree the root
+     * currently points at so the bridge reads the latest model draft.
+     */
+    function currentReactFiber(node) {
+      const fiber = reactFiberOf(node)
+      if (fiber === undefined || fiber === null) return undefined
+      let top = fiber
+      while (top.return !== null && top.return !== undefined) top = top.return
+      const root = top.stateNode
+      if (root !== null && typeof root === 'object' && root.current === top) return fiber
+      return fiber.alternate ?? fiber
+    }
+
+    /**
      * Find the native model list editor bridged into the currently open provider
      * form. DSH 0.4 has no slot inside the model list, so the plugin reaches the
      * list through its React props and patches only the draft it owns.
@@ -891,7 +906,7 @@ window.__ModuleLoader__.load({
       if (editorRoot === null || editorRoot === undefined || typeof editorRoot.querySelector !== 'function') return undefined
       const row = editorRoot.querySelector('[data-row-key]')
       if (row === null) return undefined
-      let fiber = reactFiberOf(row)
+      let fiber = currentReactFiber(row)
       while (fiber !== undefined && fiber !== null) {
         const props = fiber.memoizedProps
         if (props !== null && typeof props === 'object'

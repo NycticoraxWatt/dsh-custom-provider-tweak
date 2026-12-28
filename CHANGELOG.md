@@ -5,7 +5,7 @@
 - Remove the duplicated "RPM limit" heading in the provider settings section; the field label appears once.
 - Fill a known model's `reasoningEfforts` in the native editor as soon as its row is added or opened, so the reasoning switch turns on with the catalog preset instead of staying off until a later save.
 - Replace DSH's untouched native default `low/medium/high` trio with the known model's catalog preset (for example `deepseek-v4.1-flash` gets `off/low/high/max`); custom level sets and an intentional switch-off are preserved.
-- Add regression tests for native-default replacement and live reasoning auto-fill; all 54 tests pass.
+- Add regression tests for native-default replacement and live reasoning auto-fill; all 55 tests pass.
 
 ## 0.14.0 - 2026-12-29
 
