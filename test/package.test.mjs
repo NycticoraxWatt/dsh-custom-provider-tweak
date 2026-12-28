@@ -2,15 +2,15 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFile } from 'node:fs/promises'
 
-test('declares support for DSH 0.3.0-rc.4 and keeps the redistributable package contents', async () => {
+test('declares support for DSH 0.4.0-rc.1 and keeps the redistributable package contents', async () => {
   const manifest = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
   assert.equal(manifest.name, 'dsh-custom-provider-tweak')
-  assert.equal(manifest.version, '0.13.1')
+  assert.equal(manifest.version, '0.14.0')
   assert.equal(manifest.license, 'MIT')
-  assert.equal(manifest.engines.dsh, '^0.3.0-rc.4')
+  assert.equal(manifest.engines.dsh, '^0.4.0-rc.1')
   assert.equal(manifest.engines.node, '^24.22.3 || >=26.13.1')
-  assert.equal(manifest.peerDependencies['@deepseek-ai/cordis'], '~4.2.1')
-  assert.equal(manifest.peerDependencies['@deepseek-ai/dsh-typert-protocol'], '^0.3.0-rc.4')
+  assert.equal(manifest.peerDependencies['@deepseek-ai/cordis'], '~4.3.0')
+  assert.equal(manifest.peerDependencies['@deepseek-ai/dsh-typert-protocol'], '^0.4.0-rc.1')
   assert.equal(manifest.dsh.bundle.patch, './cordis.patch.yml')
   assert.equal(manifest.dsh.client.platform, 'web')
   assert.ok(manifest.dsh.client.inject.includes('@deepseek-ai/dsh-client-ui-settings-models'))
@@ -51,7 +51,7 @@ test('preserves both upstream copyright notices and the MIT permission text', as
   assert.match(license, /^MIT License\r?\n/)
   assert.match(license, /Copyright \(c\) 2026 supersealwqas/)
   assert.match(license, /Copyright \(c\) 2026 JuneLearn/)
-  assert.match(license, /Copyright \(c\) 2026 NycticoraxWatt \(DeepSeek Harness 0\.3 adaptation\)/)
+  assert.match(license, /Copyright \(c\) 2026 NycticoraxWatt \(DeepSeek Harness 0\.3 and 0\.4 adaptation\)/)
   assert.match(license, /to use, copy, modify, merge, publish, distribute, sublicense, and\/or sell/)
   assert.match(license, /The above copyright notice and this permission notice shall be included/)
 })

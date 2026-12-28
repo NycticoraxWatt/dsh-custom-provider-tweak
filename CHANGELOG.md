@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.14.0 - 2026-12-29
+
+- Adapt the fork to DeepSeek Harness `0.4.0-rc.1`: `engines.dsh` is `^0.4.0-rc.1`, DSH peers are Cordis `~4.3.0` and `dsh-typert-protocol ^0.4.0-rc.1`, and the Schemastery dependency is `^3.21.0`.
+- Move plugin settings to the 0.4 Config-driven volatile fields. `settings.register` is removed in DSH 0.4, so the plugin no longer calls it; `globalHeaders` and `providerRpm` are projected from the plugin row (entry id `dsh-custom-provider-tweak`), and the plugin only calls `settings.configure({ auto: false }, ctx.fiber)` to keep its own Models page.
+- Tighten the RPM Config schema into manual/auto branches: `manual` requires an integer `rpm` from 1 to 100000, and `auto` accepts only `mode: auto`.
+- Migrate Client associated service injection keys to `remote:llm` and `remote:settings` for Cordis 4.3; property access remains `remote.llm` / `remote.settings`.
+- Keep compatibility with DSH 0.4 provider editor DOM (`_editor` / `_editorFooter` classes, `acme-gateway` create placeholder), the `settings.models.provider-card` and `settings.models.footer` slots, the `settings` Remote `describe`/`mutate` result shape and `settings/conflict` code, the Typert Gateway SRC parameter parsing, and the custom `customProviderTweak` RPC through `connection.rpc.call`.
+- Update the test assertions and dependency lock to 0.4.0-rc.1; all 49 tests pass.
+- Update README installation and compatibility notes for DSH 0.4.0-rc.1 and Linux/macOS CLI usage.
+
 ## 0.13.1 - 2026-12-22
 
 - Fix known reasoning models not being auto-enabled when the native draft stores `reasoningEfforts: false` or clears the field. New rows and legacy rows without levels now receive the built-in thinking-level map (for example `deepseek-v4.1-flash`).

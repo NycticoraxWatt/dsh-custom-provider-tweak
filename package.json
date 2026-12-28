@@ -1,7 +1,7 @@
 {
   "name": "dsh-custom-provider-tweak",
-  "version": "0.13.1",
-  "description": "DeepSeek Harness 0.3.0-rc.4 custom provider tweaks: request headers, per-provider RPM limiting, and known-model parameter auto-fill",
+  "version": "0.14.0",
+  "description": "DeepSeek Harness 0.4.0-rc.1 custom provider tweaks: request headers, per-provider RPM limiting, and known-model parameter auto-fill",
   "keywords": [
     "deepseek-harness",
     "dsh",
@@ -51,11 +51,11 @@
     "test": "node --test"
   },
   "dependencies": {
-    "@deepseek-ai/schemastery": "^3.20.1"
+    "@deepseek-ai/schemastery": "^3.21.0"
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "~4.2.1",
-    "@deepseek-ai/dsh-typert-protocol": "^0.3.0-rc.4"
+    "@deepseek-ai/cordis": "~4.3.0",
+    "@deepseek-ai/dsh-typert-protocol": "^0.4.0-rc.1"
   },
   "dsh": {
     "bundle": {
@@ -77,7 +77,7 @@
   },
   "engines": {
     "node": "^24.22.3 || >=26.13.1",
-    "dsh": "^0.3.0-rc.4"
+    "dsh": "^0.4.0-rc.1"
   },
   "license": "MIT"
 }

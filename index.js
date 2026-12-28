@@ -11,15 +11,13 @@ export const inject = ['llm', 'settings']
 export const SETTINGS_NAMESPACE = 'dsh-custom-provider-tweak'
 const HTTP_TOKEN = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/
 const HeaderSchema = z.dict(z.string().pattern(/^[^\r\n]*$/).required(), z.string().pattern(HTTP_TOKEN))
-const RpmEntrySchema = z.object({
-  mode: z.union(['manual', 'auto']).required(),
-  rpm: z.number().min(1).max(100000),
-})
+// DSH 0.4 validates Config writes against this schema itself. Encode the
+// manual/auto shape here so an invalid RPM entry cannot be persisted.
+const RpmEntrySchema = z.union([
+  z.object({ mode: z.const('auto').required() }),
+  z.object({ mode: z.const('manual').required(), rpm: z.number().step(1).min(1).max(100000).required() }),
+])
 const RpmSchema = z.dict(RpmEntrySchema)
-const SettingsSchema = z.object({
-  globalHeaders: HeaderSchema.default({}),
-  providerRpm: RpmSchema.default({}),
-})
 export const Config = z.object({
   globalHeaders: HeaderSchema.default({}).volatile(),
   providerRpm: RpmSchema.default({}).volatile(),
@@ -116,18 +114,6 @@ function requestHeaders(value) {
     entries.push([name, parsed])
   }
   return Object.fromEntries(entries)
-}
-
-function validateProviderRpm(value) {
-  for (const [provider, rawEntry] of Object.entries(objectOf(value))) {
-    stringField(provider, 'provider', true)
-    const entry = objectOf(rawEntry)
-    if (entry.mode === 'auto') continue
-    if (entry.mode !== 'manual') throw new RequestError('RPM mode must be "manual" or "auto"')
-    if (!Number.isInteger(entry.rpm) || entry.rpm < 1 || entry.rpm > 100000) {
-      throw new RequestError(`RPM for provider ${provider} must be an integer from 1 to 100000`)
-    }
-  }
 }
 
 function mergeHeaders(...sources) {
@@ -271,16 +257,11 @@ function installDiscoveryRoute(ctx) {
  */
 export function apply(ctx) {
   const settings = ctx.get?.('settings') ?? ctx.settings
-  if (typeof settings?.register === 'function') {
-    settings.register(SETTINGS_NAMESPACE, SettingsSchema, {
-      base: { globalHeaders: {}, providerRpm: {} },
-      validate: value => {
-        requestHeaders(value.globalHeaders)
-        validateProviderRpm(value.providerRpm)
-      },
-    })
-  } else if (typeof settings?.configure === 'function') {
-    ctx.effect(() => settings.configure({ auto: false }, ctx.fiber))
+  // DSH 0.4 projects every active entry's volatile Config fields into the
+  // settings document, keyed by the profile entry id (this row's id is
+  // SETTINGS_NAMESPACE). Keep the plugin's own Models page as the only form.
+  if (typeof settings?.configure === 'function') {
+    ctx.effect(() => settings.configure({ auto: false }, ctx.fiber), 'dsh-custom-provider-tweak.settings-presentation')
   }
   installRequestHeaderBridge(ctx)
   installRpmBridge(ctx)
@@ -295,4 +276,4 @@ export function apply(ctx) {
 }
 
 export { DISCOVERY_PATH, REMOTE_NAMESPACE }
-export const __test = { MAX_BODY_BYTES, DraftModelDiscovery, installDiscoveryRoute, isTrustedDiscoveryRequest, validateProviderRpm }
+export const __test = { MAX_BODY_BYTES, DraftModelDiscovery, installDiscoveryRoute, isTrustedDiscoveryRequest }

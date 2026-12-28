@@ -875,7 +875,7 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * DSH 0.3's provider editor has no slot inside its body. Keep the official
+     * DSH 0.4's provider editor still has no slot inside its body. Keep the official
      * provider-card slot only as an invisible anchor, and mount the extension
      * into the native editor DOM while that editor is actually open. Closed
      * provider rows stay visually identical to a profile without this plugin.
@@ -1329,7 +1329,7 @@ window.__ModuleLoader__.load({
       return () => style.remove()
     }
 
-    const inject = ['slots', 'locale', 'connection', 'remote', 'remote.llm', 'remote.settings']
+    const inject = ['slots', 'locale', 'connection', 'remote', 'remote:llm', 'remote:settings']
 
     function apply(ctx) {
       const locale = ctx.get?.('locale') ?? ctx.locale

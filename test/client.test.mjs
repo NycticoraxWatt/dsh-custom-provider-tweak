@@ -52,9 +52,9 @@ function flush() {
   return new Promise(resolve => setImmediate(resolve))
 }
 
-test('registers into the DSH 0.3 Models slots with its locale and styles', async () => {
+test('registers into the DSH 0.4 Models slots with its locale and styles', async () => {
   const plugin = await loadClient()
-  assert.deepEqual(plugin.inject, ['slots', 'locale', 'connection', 'remote', 'remote.llm', 'remote.settings'])
+  assert.deepEqual(plugin.inject, ['slots', 'locale', 'connection', 'remote', 'remote:llm', 'remote:settings'])
   globalThis.document = {
     body: {
       appendChild() {},

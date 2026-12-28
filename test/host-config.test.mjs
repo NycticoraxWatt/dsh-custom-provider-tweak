@@ -22,10 +22,13 @@ test('declares volatile per-provider RPM settings and validates manual/auto entr
     providerRpm: { relay: { mode: 'manual', rpm: 30 }, free: { mode: 'auto' } },
   })
   assert.deepEqual(config.providerRpm.get(), { relay: { mode: 'manual', rpm: 30 }, free: { mode: 'auto' } })
-  assert.doesNotThrow(() => plugin.__test.validateProviderRpm({ relay: { mode: 'manual', rpm: 1 }, free: { mode: 'auto' } }))
-  assert.throws(() => plugin.__test.validateProviderRpm({ relay: { mode: 'manual', rpm: 0 } }), /integer from 1 to 100000/)
-  assert.throws(() => plugin.__test.validateProviderRpm({ relay: { mode: 'manual', rpm: 1.5 } }), /integer from 1 to 100000/)
-  assert.throws(() => plugin.__test.validateProviderRpm({ relay: { mode: 'off' } }), /RPM mode/)
+  assert.doesNotThrow(() => plugin.Config({ providerRpm: { relay: { mode: 'manual', rpm: 1 }, free: { mode: 'auto' } } }))
+  for (const providerRpm of [
+    { relay: { mode: 'manual', rpm: 0 } },
+    { relay: { mode: 'manual', rpm: 1.5 } },
+    { relay: { mode: 'manual' } },
+    { relay: { mode: 'off' } },
+  ]) assert.throws(() => plugin.Config({ providerRpm }))
 })
 
 test('rejects invalid persisted global headers before they reach fetch', () => {
@@ -44,10 +47,18 @@ test('rejects invalid persisted global headers before they reach fetch', () => {
 test('activates request-header support without an HTTP server on desktop', () => {
   assert.equal(plugin.inject.includes('webServer'), false)
   const effects = []
-  const settings = { describe: () => [] }
+  let configured
+  const settings = {
+    describe: () => [],
+    configure(presentation, owner) {
+      configured = { presentation, owner }
+      return () => {}
+    },
+  }
   const ctx = {
     llm: { discoverModels: async () => [] },
     settings,
+    fiber: { id: 'dsh-custom-provider-tweak' },
     get: service => service === 'settings' ? settings : undefined,
     inject(services, callback) {
       if (services.every(service => ctx[service] !== undefined)) callback(ctx)
@@ -58,6 +69,8 @@ test('activates request-header support without an HTTP server on desktop', () =>
   try {
     assert.doesNotThrow(() => plugin.apply(ctx))
     assert.ok(effects.length > 0)
+    assert.deepEqual(configured.presentation, { auto: false })
+    assert.equal(configured.owner, ctx.fiber)
   } finally {
     for (const dispose of effects.reverse()) dispose?.()
   }
