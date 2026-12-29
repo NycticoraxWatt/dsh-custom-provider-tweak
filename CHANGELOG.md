@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.16.2-dsh.0.4.1-alpha.1 - 2026-12-29
+
+- Adapt to DeepSeek Harness `0.4.1-alpha.1`: `engines.dsh` is `^0.4.1-alpha.1`, DSH peers are Cordis `~4.3.1-alpha.1` and `dsh-typert-protocol ^0.4.1-alpha.1`, and the Schemastery dependency is `^3.21.1-alpha.1`.
+- Remove `@deepseek-ai/dsh-client-runtime` from `dsh.client.inject`; that package is gone in DSH 0.4.1-alpha.1. The settings slots, editor DOM, `settings.configure`, model discovery, web server registration, and Typert Remote APIs remain compatible.
+- Keep the DSH 0.4.1-alpha.1 session-mode change (Creator/Standard merged into Agent mode) out of scope: the plugin does not depend on session modes.
+- Keep the built-in model catalog from cc-switch/models.dev unchanged; it was not regenerated from the pi-ai 1.12.0 catalog.
+- Add the official "powered by dsh" badge to `README.md` and `README.en.md`.
+- Update tests and publish the release TGZ for this version.
+
 ## 0.16.1-dsh.0.4.0-rc.1 - 2026-12-29
 
 - Add localized Plugin Manager metadata in `locale/en.json` and `locale/zh.json`, so the plugin title and description follow the DSH language.

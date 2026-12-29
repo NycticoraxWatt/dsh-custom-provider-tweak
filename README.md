@@ -1,10 +1,10 @@
 # DSH 自定义模型提供方设置插件（0.4 适配版）
 
-面向 **DeepSeek Harness `0.4.0-rc.1`** 的社区维护版本。为自定义模型提供方配置请求头、默认思考等级、每提供方重试次数与超时，以及 OpenAI 协议兼容项，并在模型设置页底部配置全局请求头。提供方设置只在点击“编辑”或创建自定义提供方时显示在原生配置表单内部，折叠的提供方行保持 Harness 原样。
+面向 **DeepSeek Harness `0.4.1-alpha.1`** 的社区维护版本。为自定义模型提供方配置请求头、默认思考等级、每提供方重试次数与超时，以及 OpenAI 协议兼容项，并在模型设置页底部配置全局请求头。提供方设置只在点击“编辑”或创建自定义提供方时显示在原生配置表单内部，折叠的提供方行保持 Harness 原样。
 
 本仓库 [NycticoraxWatt/dsh-custom-provider-tweak](https://github.com/NycticoraxWatt/dsh-custom-provider-tweak) 由 [NycticoraxWatt](https://github.com/NycticoraxWatt) 维护，基于 [supersealwqas/dsh-custom-provider-settings](https://github.com/supersealwqas/dsh-custom-provider-settings)（MIT）改编；部分思考等级客户端逻辑参考 [JuneLearn/dsh-reasoning-settings](https://github.com/JuneLearn/dsh-reasoning-settings)，内置模型目录和思考档位参考 [cc-switch](https://github.com/farion1231/cc-switch) 与 [models.dev](https://models.dev/)。插件名、包名与 Cordis 配置命名空间为 `dsh-custom-provider-tweak`。本分支**没有发布到 npm**。
 
-> 兼容范围：本分支以 DSH `0.4.0-rc.1` 为验证基线。仍在使用 DSH `0.3.0-rc.4` 的用户请安装本分支 `0.13.1`，DSH `0.2.2` 用户请安装上游 `0.10.0`，不要混用本分支。
+> 兼容范围：本分支以 DSH `0.4.1-alpha.1` 为验证基线。仍在使用 DSH `0.4.0-rc.1` 的用户请安装本分支 `0.16.1`，DSH `0.3.0-rc.4` 的用户请安装本分支 `0.13.1`，DSH `0.2.2` 用户请安装上游 `0.10.0`，不要混用本分支。
 
 ## 这个适配版提供什么
 
@@ -35,7 +35,7 @@
 
 ### 模型输入与思考等级使用 DSH 原生控件
 
-DSH `0.4.0-rc.1` 的模型编辑器原生支持每个模型的输入模态（文本 / 图片）和 `reasoningEfforts` 等级映射。展开模型行后，直接使用原生的“输入类型”“推理等级”等控件即可。
+DSH `0.4.1-alpha.1` 的模型编辑器原生支持每个模型的输入模态（文本 / 图片）和 `reasoningEfforts` 等级映射。展开模型行后，直接使用原生的“输入类型”“推理等级”等控件即可。
 
 ## 安装
 
@@ -43,30 +43,30 @@ DSH `0.4.0-rc.1` 的模型编辑器原生支持每个模型的输入模态（文
 
 ### 方式一：Release 的 TGZ 包（推荐）
 
-从 [本仓库 Releases](https://github.com/NycticoraxWatt/dsh-custom-provider-tweak/releases/latest) 下载 `dsh-custom-provider-tweak-0.16.1-dsh.0.4.0-rc.1.tgz`。
+从 [本仓库 Releases](https://github.com/NycticoraxWatt/dsh-custom-provider-tweak/releases/latest) 下载 `dsh-custom-provider-tweak-0.16.2-dsh.0.4.1-alpha.1.tgz`。
 
 桌面端也可以在“设置 → 插件”中添加本地目录或本地包。使用程序自带 CLI 时（路径按实际安装位置替换）：
 
 ```powershell
 $desktopCli = 'C:\Program Files\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd'
-& $desktopCli plugin --profile desktop add (Resolve-Path .\dsh-custom-provider-tweak-0.16.1-dsh.0.4.0-rc.1.tgz).Path
+& $desktopCli plugin --profile desktop add (Resolve-Path .\dsh-custom-provider-tweak-0.16.2-dsh.0.4.1-alpha.1.tgz).Path
 ```
 
 Linux / macOS 的 CLI：
 
 ```bash
-dsh plugin --profile desktop add ./dsh-custom-provider-tweak-0.16.1-dsh.0.4.0-rc.1.tgz
+dsh plugin --profile desktop add ./dsh-custom-provider-tweak-0.16.2-dsh.0.4.1-alpha.1.tgz
 ```
 
 网页端 CLI：
 
 ```bash
-npx --yes -p @deepseek-ai/dsh@0.4.0-rc.1 dsh plugin --profile web add ./dsh-custom-provider-tweak-0.16.1-dsh.0.4.0-rc.1.tgz
+npx --yes -p @deepseek-ai/dsh@0.4.1-alpha.1 dsh plugin --profile web add ./dsh-custom-provider-tweak-0.16.2-dsh.0.4.1-alpha.1.tgz
 ```
 
 ### 方式二：从 GitHub 源码安装
 
-在 DSH `0.4.0-rc.1` 自带的 CLI 中：
+在 DSH `0.4.1-alpha.1` 自带的 CLI 中：
 
 ```powershell
 & $desktopCli plugin --profile desktop add github:NycticoraxWatt/dsh-custom-provider-tweak#main
@@ -87,7 +87,7 @@ npm ci
 npm test
 mkdir -p dist
 npm pack --pack-destination dist
-dsh plugin --profile desktop add "$(pwd)/dist/dsh-custom-provider-tweak-0.16.1-dsh.0.4.0-rc.1.tgz"
+dsh plugin --profile desktop add "$(pwd)/dist/dsh-custom-provider-tweak-0.16.2-dsh.0.4.1-alpha.1.tgz"
 ```
 
 重新打包同版本测试时请换一个新文件名或先卸载旧包，避免包管理器沿用同路径缓存。
@@ -136,7 +136,7 @@ RPM 限制按提供方路由生效，不会改变模型能力或请求内容；�
 
 ## 保存的配置
 
-DSH `0.4.0-rc.1` 将用户覆盖保存在对应 profile 的 `cordis.patch.yml`。从 0.4 起，插件的 `globalHeaders` 与 `providerRpm` 就是插件行 Config 的 volatile 字段，设置页按条目 id `dsh-custom-provider-tweak` 读写；插件不再调用已移除的 `settings.register`，只调用 `settings.configure({ auto: false })` 关闭自动生成的通用表单：
+DSH `0.4.1-alpha.1` 将用户覆盖保存在对应 profile 的 `cordis.patch.yml`。从 0.4 起，插件的 `globalHeaders` 与 `providerRpm` 就是插件行 Config 的 volatile 字段，设置页按条目 id `dsh-custom-provider-tweak` 读写；插件不再调用已移除的 `settings.register`，只调用 `settings.configure({ auto: false })` 关闭自动生成的通用表单：
 
 ```yaml
 - id: dsh-custom-provider-tweak
@@ -201,9 +201,10 @@ API 密钥和其他秘密仍由 Harness 的原生凭据字段管理，不要写�
 
 ## 验证
 
-- 针对 DSH `0.4.0-rc.1` 解析出的依赖（Cordis `4.3.0`、`dsh-typert-protocol 0.4.0-rc.1`、Schemastery `3.21.0`），60 项自动测试通过，覆盖 Host 配置验证、请求头注入、编辑与创建草稿发现、原生保存桥接、每提供方重试与超时字段读写和校验、RPM 滚动窗口/自动学习/响应观察、已知模型补全、原生默认思考档位替换、思考开关即时补全、明确关闭思考等级的保留、设置写入与冲突重试、描述符恢复等。
-- 对照已安装的 DSH `0.4.0-rc.1` 升级指南（`v0.3.0-rc.4`、`v0.4.0-alpha.1`/`2`/`3`）与包源码核对：`settings.register` 已移除，设置改为插件行 Config 的 volatile 字段；Cordis 关联服务键改为 `remote:llm`/`remote:settings`；`settings` Remote 的 `describe`/`mutate` 结果形状、冲突码，以及 Typert Gateway 的 SRC 参数解析保持兼容；官方设置页仍使用 `__VhEq_editor`/`__VhEq_editorFooter` 类名和 `acme-gateway` 创建占位符，`settings.models.provider-card`/`settings.models.footer` 槽位仍存在。
-- 核对 DSH `0.4.0-rc.1` 的 `dsh-llm`、`dsh-llm-pi-ai` 源码：默认重试 5 次（`retryPolicy.maxRetries`），流空闲超时默认 `300000` 毫秒（`streamIdleTimeoutMs`），请求超时通过 `timeoutMs` 传给 pi-ai SDK；`Stream ended without finish_reason` 被归类为 `TRANSPORT` 并参与重试。插件写入的正是这些原生提供方字段。
+- 针对 DSH `0.4.1-alpha.1` 解析出的依赖（Cordis `4.3.1-alpha.1`、`dsh-typert-protocol 0.4.1-alpha.1`、Schemastery `3.21.1-alpha.1`），60 项自动测试通过，覆盖 Host 配置验证、请求头注入、编辑与创建草稿发现、原生保存桥接、每提供方重试与超时字段读写和校验、RPM 滚动窗口/自动学习/响应观察、已知模型补全、原生默认思考档位替换、思考开关即时补全、明确关闭思考等级的保留、设置写入与冲突重试、描述符恢复等。
+- 对照已安装的 DSH `0.4.1-alpha.1` 升级指南（`v0.4.1-alpha.1`、`v0.4.0-rc.2` 等）与包源码核对：`settings.register` 已移除，设置改为插件行 Config 的 volatile 字段；Cordis 关联服务键改为 `remote:llm`/`remote:settings`；`settings` Remote 的 `describe`/`mutate` 结果形状、冲突码，以及 Typert Gateway 的 SRC 参数解析保持兼容；官方设置页仍使用 `__VhEq_editor`/`__VhEq_editorFooter` 类名和 `acme-gateway` 创建占位符，`settings.models.provider-card`/`settings.models.footer` 槽位仍存在；客户端注入列表已移除 0.4.1 删除的 `@deepseek-ai/dsh-client-runtime`。DSH 0.4.1-alpha.1 的会话模式变更（创造/标准合并为智能体模式）不影响本插件。
+- 核对 DSH `0.4.1-alpha.1` 的 `dsh-llm`、`dsh-llm-pi-ai` 源码：默认重试 5 次（`retryPolicy.maxRetries`），流空闲超时默认 `300000` 毫秒（`streamIdleTimeoutMs`），请求超时通过 `timeoutMs` 传给 pi-ai SDK；`Stream ended without finish_reason` 被归类为 `TRANSPORT` 并参与重试。插件写入的正是这些原生提供方字段。
+- 内置模型表仍来自 cc-switch 与 models.dev 的静态数据；本次未随 pi-ai 1.12.0 目录删减重新生成，避免丢失自定义提供方仍可能使用的模型元数据。
 - 已将工作区目录以 `link:` 方式安装到当前 desktop profile，安装结果为 `application: applied`；插件行 `fiberPhase: active`，Inspect 确认 Config schema 暴露 `globalHeaders`/`providerRpm` 两个 volatile 字段，且两个 Client Slot 的占用者均为 `active`。
 - 本机可用 headless Chrome，但当前 Web 服务对未认证请求返回 401（“连接到此 Host”配对页），因此无法从 shell 直接调用认证后的设置与模型发现接口；设置页视觉效果、保存回显、编辑/创建表单内插件区域与“获取可用模型”需在已登录的桌面页面人工确认。
 
@@ -217,3 +218,7 @@ API 密钥和其他秘密仍由 Harness 的原生凭据字段管理，不要写�
 - 模型目录参考 [farion1231/cc-switch](https://github.com/farion1231/cc-switch)（MIT, Copyright (c) 2025 Jason Young）的 Pi 模型目录和思考档位，以及 [models.dev](https://models.dev/)（MIT, Copyright (c) 2025 models.dev）的公共模型数据；完整声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
 重新分发源码、安装包或修改版时，请保留 LICENSE 中的版权声明和 MIT 许可声明。详细变更见 [CHANGELOG.md](CHANGELOG.md)。
+
+---
+
+[![](https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white)](https://github.com/deepseek-ai/deepseek-harness)
