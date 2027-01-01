@@ -76,6 +76,34 @@ test('activates request-header support without an HTTP server on desktop', () =>
   }
 })
 
+test('Cordis mounts the discovery Remote without webServer and restores hooks on disposal', async () => {
+  const ctx = new Context()
+  const originalFetch = globalThis.fetch
+  const discoverModels = async () => [{ id: 'deepseek-v4.1-flash' }]
+  const llm = { discoverModels }
+  ctx.provide('llm', llm)
+  ctx.provide('settings', { describe: () => [] })
+  try {
+    const fiber = ctx.use(plugin)
+    await fiber
+    assert.equal(fiber.isReady, true)
+    assert.notEqual(llm.discoverModels, discoverModels)
+    assert.notEqual(globalThis.fetch, originalFetch)
+    const service = ctx.get(plugin.REMOTE_NAMESPACE)
+    const [model] = await service.discoverModels({
+      provider: 'relay', baseURL: 'https://example.test/v1', api: 'openai-completions',
+    })
+    assert.equal(model.id, 'deepseek-v4.1-flash')
+    assert.ok(model.contextWindow > 0)
+    await fiber.dispose()
+    assert.equal(ctx.get(plugin.REMOTE_NAMESPACE), undefined)
+    assert.equal(llm.discoverModels, discoverModels)
+    assert.equal(globalThis.fetch, originalFetch)
+  } finally {
+    await ctx.fiber.dispose()
+  }
+})
+
 test('exposes draft model discovery through the transport-independent Remote service', async () => {
   assert.equal(typeof plugin.__test.DraftModelDiscovery, 'function')
   const ctx = new Context()

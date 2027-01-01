@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.16.3-dsh-V0.4.1-alpha.2 - 2027-01-01
+
+- Target DSH `0.4.1-alpha.2` and align the lockfile with its Typert protocol `0.4.1-alpha.2`, Cordis `4.3.1-alpha.3` and Schemastery `3.21.1-alpha.3`. Node requirements are unchanged.
+- Test real Cordis activation, model discovery without an HTTP server, and cleanup on disposal. No changes to provider settings or saved data are needed.
+
 ## 0.16.2-dsh.0.4.1-alpha.1 - 2026-12-29
 
 - Adapt to DeepSeek Harness `0.4.1-alpha.1`: `engines.dsh` is `^0.4.1-alpha.1`, DSH peers are Cordis `~4.3.1-alpha.1` and `dsh-typert-protocol ^0.4.1-alpha.1`, and the Schemastery dependency is `^3.21.1-alpha.1`.

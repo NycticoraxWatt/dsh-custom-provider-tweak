@@ -1,10 +1,10 @@
 # Custom provider settings for DeepSeek Harness (0.4 adaptation)
 
-A community-maintained plugin for **DeepSeek Harness `0.4.1-alpha.1`**, maintained at [NycticoraxWatt/dsh-custom-provider-tweak](https://github.com/NycticoraxWatt/dsh-custom-provider-tweak). It is based on [supersealwqas/dsh-custom-provider-settings](https://github.com/supersealwqas/dsh-custom-provider-settings) (MIT); part of the reasoning-level client logic references [JuneLearn/dsh-reasoning-settings](https://github.com/JuneLearn/dsh-reasoning-settings), and the built-in model catalog references [cc-switch](https://github.com/farion1231/cc-switch) and [models.dev](https://models.dev/). The package name, plugin name, and Cordis settings namespace are `dsh-custom-provider-tweak`.
+A community-maintained plugin for **DeepSeek Harness `0.4.1-alpha.2`**, maintained at [NycticoraxWatt/dsh-custom-provider-tweak](https://github.com/NycticoraxWatt/dsh-custom-provider-tweak). It is based on [supersealwqas/dsh-custom-provider-settings](https://github.com/supersealwqas/dsh-custom-provider-settings) (MIT); part of the reasoning-level client logic references [JuneLearn/dsh-reasoning-settings](https://github.com/JuneLearn/dsh-reasoning-settings), and the built-in model catalog references [cc-switch](https://github.com/farion1231/cc-switch) and [models.dev](https://models.dev/). The package name, plugin name, and Cordis settings namespace are `dsh-custom-provider-tweak`.
 
-Version **0.16.2-dsh.0.4.1-alpha.1** is distributed from GitHub and a GitHub Release TGZ. **This fork is not published on npm.** Uninstall the old `dsh-custom-provider-settings` package before installing this version.
+Version **0.16.3-dsh-V0.4.1-alpha.2** targets DSH `0.4.1-alpha.2`. **This fork is not published on npm.** Uninstall the old `dsh-custom-provider-settings` package before installing this version.
 
-> Compatibility baseline: DSH `0.4.1-alpha.1`. If you still run DSH `0.4.0-rc.1`, use this fork's `0.16.1`; DSH `0.3.0-rc.4` users should use this fork's `0.13.1`; DSH `0.2.2` users should use upstream `0.10.0` instead.
+> Compatibility baseline: DSH `0.4.1-alpha.2`. For DSH `0.4.1-alpha.1`, use `0.16.2`. If you still run DSH `0.4.0-rc.1`, use this fork's `0.16.1`; DSH `0.3.0-rc.4` users should use this fork's `0.13.1`; DSH `0.2.2` users should use upstream `0.10.0` instead.
 
 ## Features
 
@@ -35,7 +35,7 @@ Version **0.16.2-dsh.0.4.1-alpha.1** is distributed from GitHub and a GitHub Rel
 
 ### Native model controls
 
-DSH `0.4.1-alpha.1` natively supports per-model input modalities (text / image) and per-model `reasoningEfforts` mappings. Expand a model row and use the native input types and reasoning-level controls.
+DSH `0.4.1-alpha.2` natively supports per-model input modalities (text / image) and per-model `reasoningEfforts` mappings. Expand a model row and use the native input types and reasoning-level controls.
 
 ## Installation
 
@@ -43,25 +43,25 @@ Fully quit the target DeepSeek Harness instance first, install into the matching
 
 ### Option 1: Release TGZ (recommended)
 
-Download `dsh-custom-provider-tweak-0.16.2-dsh.0.4.1-alpha.1.tgz` from [this repository's Releases](https://github.com/NycticoraxWatt/dsh-custom-provider-tweak/releases/latest).
+Download `dsh-custom-provider-tweak-0.16.3-dsh-V0.4.1-alpha.2.tgz` from [this repository's Releases](https://github.com/NycticoraxWatt/dsh-custom-provider-tweak/releases/tag/v0.16.3-dsh-V0.4.1-alpha.2) or build it locally.
 
 For Desktop, you can also add the local directory or package through **Settings → Plugins**. To use the CLI bundled with the application (adjust the path if installed elsewhere):
 
 ```powershell
 $desktopCli = 'C:\Program Files\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd'
-& $desktopCli plugin --profile desktop add (Resolve-Path .\dsh-custom-provider-tweak-0.16.2-dsh.0.4.1-alpha.1.tgz).Path
+& $desktopCli plugin --profile desktop add (Resolve-Path .\dsh-custom-provider-tweak-0.16.3-dsh-V0.4.1-alpha.2.tgz).Path
 ```
 
 For Linux / macOS:
 
 ```bash
-dsh plugin --profile desktop add ./dsh-custom-provider-tweak-0.16.2-dsh.0.4.1-alpha.1.tgz
+dsh plugin --profile desktop add ./dsh-custom-provider-tweak-0.16.3-dsh-V0.4.1-alpha.2.tgz
 ```
 
 For Web with the CLI:
 
 ```bash
-npx --yes -p @deepseek-ai/dsh@0.4.1-alpha.1 dsh plugin --profile web add ./dsh-custom-provider-tweak-0.16.2-dsh.0.4.1-alpha.1.tgz
+npx --yes -p @deepseek-ai/dsh@0.4.1-alpha.2 dsh plugin --profile web add ./dsh-custom-provider-tweak-0.16.3-dsh-V0.4.1-alpha.2.tgz
 ```
 
 ### Option 2: Install from GitHub source
@@ -85,7 +85,7 @@ npm ci
 npm test
 mkdir -p dist
 npm pack --pack-destination dist
-dsh plugin --profile desktop add "$(pwd)/dist/dsh-custom-provider-tweak-0.16.2-dsh.0.4.1-alpha.1.tgz"
+dsh plugin --profile desktop add "$(pwd)/dist/dsh-custom-provider-tweak-0.16.3-dsh-V0.4.1-alpha.2.tgz"
 ```
 
 When testing a rebuilt package at the same version, use a fresh filename or uninstall the previous package first so the package manager does not reuse its cached tarball.
@@ -125,7 +125,7 @@ The native editor still allows manual configuration. When a known model (for exa
 
 ## Stored configuration
 
-DSH `0.4.1-alpha.1` stores user overrides in the profile's `cordis.patch.yml`. Since 0.4, the plugin's `globalHeaders` and `providerRpm` are volatile fields of the plugin row's Config, and the settings page reads and writes them under the entry id `dsh-custom-provider-tweak`. The plugin no longer calls the removed `settings.register`; it only calls `settings.configure({ auto: false })` to opt out of the auto-generated generic form:
+DSH `0.4.1-alpha.2` stores user overrides in the profile's `cordis.patch.yml`. Since 0.4, the plugin's `globalHeaders` and `providerRpm` are volatile fields of the plugin row's Config, and the settings page reads and writes them under the entry id `dsh-custom-provider-tweak`. The plugin no longer calls the removed `settings.register`; it only calls `settings.configure({ auto: false })` to opt out of the auto-generated generic form:
 
 ```yaml
 - id: dsh-custom-provider-tweak
@@ -190,12 +190,9 @@ This project is based on [supersealwqas/dsh-custom-provider-settings](https://gi
 
 ## Verification
 
-- 60 automated tests pass against the dependencies resolved for DSH `0.4.1-alpha.1` (Cordis `4.3.1-alpha.1`, `dsh-typert-protocol 0.4.1-alpha.1`, Schemastery `3.21.1-alpha.1`). They cover Host config validation, request-header injection, edit/create draft discovery, native-save bridging, per-provider retry/timeout field reads, writes, and validation, RPM rolling-window/auto-learning/fetch observation, known-model enrichment, replacement of DSH's native default reasoning levels, live reasoning auto-fill, preservation of an intentional reasoning switch-off, revision-aware writes and conflict retry, descriptor restoration, and cleanup.
-- The installed DSH `0.4.1-alpha.1` upgrade guides (`v0.4.1-alpha.1`, `v0.4.0-rc.2`, etc.) and package sources were checked: `settings.register` was removed and settings now come from the plugin row's Config volatile fields; Cordis associated service keys are `remote:llm`/`remote:settings`; the `settings` Remote `describe`/`mutate` result shape and conflict codes, and the Typert Gateway SRC parameter parsing, remain compatible; the official settings page still uses the `__VhEq_editor`/`__VhEq_editorFooter` class suffixes and the `acme-gateway` create placeholder, and both `settings.models.provider-card` and `settings.models.footer` slots still exist; the client inject list now omits `@deepseek-ai/dsh-client-runtime`, which DSH 0.4.1 removed. The DSH 0.4.1-alpha.1 session-mode change (Creator/Standard merged into Agent mode) does not affect this plugin.
-- DSH `0.4.1-alpha.1` `dsh-llm` and `dsh-llm-pi-ai` sources were checked: the default is 5 retries (`retryPolicy.maxRetries`), the stream idle timeout defaults to `300000` ms (`streamIdleTimeoutMs`), and the request timeout is passed to the pi-ai SDK through `timeoutMs`. `Stream ended without finish_reason` is classified as `TRANSPORT` and retried. The plugin writes these native provider fields.
-- The built-in model catalog remains the static cc-switch/models.dev snapshot; it was not regenerated from the pi-ai 1.12.0 catalog so custom providers keep metadata for models that pi-ai removed.
-- The workspace directory was installed into the current desktop profile as a `link:` dependency (`application: applied`). The plugin row is `fiberPhase: active`; Inspect confirms the Config schema exposes the `globalHeaders`/`providerRpm` volatile fields and both Client slot occupants are `active`.
-- Headless Chrome is available locally, but the Web service answers unauthenticated requests with 401 (the “Connect to this Host” pairing page), so the authenticated settings and model-discovery Remote endpoints cannot be called from the shell. Visual layout, save/restore, the in-form extension area, and **Fetch available models** still need manual confirmation in the signed-in desktop page.
+- Run a clean install and the test suite with Node.js `24.22.3`, Cordis `4.3.1-alpha.3`, Schemastery `3.21.1-alpha.3` and `dsh-typert-protocol 0.4.1-alpha.2`, matching DSH `0.4.1-alpha.2`.
+- The lifecycle test loads the plugin in a real Cordis context, calls model discovery without an HTTP server, then checks that disposal removes the Remote and restores `fetch` and native model discovery.
+- Both `settings.models.provider-card` and `settings.models.footer` are available. The native editor integration also depends on DOM and React internals. Check creation, editing, model discovery and saved values manually after upgrading.
 
 ## License and attribution
 

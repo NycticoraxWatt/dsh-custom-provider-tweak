@@ -2,16 +2,16 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFile } from 'node:fs/promises'
 
-test('declares support for DSH 0.4.1-alpha.1 and keeps the redistributable package contents', async () => {
+test('declares support for DSH 0.4.1-alpha.2 and keeps the redistributable package contents', async () => {
   const manifest = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
   assert.equal(manifest.name, 'dsh-custom-provider-tweak')
-  assert.equal(manifest.version, '0.16.2-dsh.0.4.1-alpha.1')
+  assert.equal(manifest.version, '0.16.3-dsh-V0.4.1-alpha.2')
   assert.equal(manifest.license, 'MIT')
-  assert.equal(manifest.engines.dsh, '^0.4.1-alpha.1')
+  assert.equal(manifest.engines.dsh, '^0.4.1-alpha.2')
   assert.equal(manifest.engines.node, '^24.22.3 || >=26.13.1')
-  assert.equal(manifest.peerDependencies['@deepseek-ai/cordis'], '~4.3.1-alpha.1')
-  assert.equal(manifest.peerDependencies['@deepseek-ai/dsh-typert-protocol'], '^0.4.1-alpha.1')
-  assert.equal(manifest.dependencies['@deepseek-ai/schemastery'], '^3.21.1-alpha.1')
+  assert.equal(manifest.peerDependencies['@deepseek-ai/cordis'], '~4.3.1-alpha.3')
+  assert.equal(manifest.peerDependencies['@deepseek-ai/dsh-typert-protocol'], '^0.4.1-alpha.2')
+  assert.equal(manifest.dependencies['@deepseek-ai/schemastery'], '^3.21.1-alpha.3')
   assert.equal(manifest.dsh.bundle.patch, './cordis.patch.yml')
   assert.equal(manifest.dsh.client.platform, 'web')
   assert.ok(manifest.dsh.client.inject.includes('@deepseek-ai/dsh-client-ui-settings-models'))
